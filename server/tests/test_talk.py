@@ -34,8 +34,14 @@ async def test_openers_keep_their_turn_across_a_restart(engine_factory):
 
 
 async def test_openers_wrap_after_the_last(talks):
-    made = [(await talks.create()).lines[0].text for _ in range(11)]
-    assert made[10] == TALK_OPENERS[0]
+    made = [(await talks.create()).lines[0].text for _ in range(len(TALK_OPENERS) + 1)]
+    assert made[-1] == TALK_OPENERS[0]
+
+
+async def test_opener_turn_kept_from_ten_openers_goes_on(engine, talks):
+    # the Mac may hold a turn number from when there were ten (spec talk-polish 3)
+    engine.store.save_talk(7)
+    assert (await talks.create()).lines[0].text == TALK_OPENERS[7 % len(TALK_OPENERS)]
 
 
 async def test_opener_sound_is_made_if_missing(talks, fake_voice):
