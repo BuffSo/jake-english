@@ -293,6 +293,8 @@ async def test_ko_context_is_the_conversation_as_it_went(engine, fake_claude):
     assert call["before"] == ("ryan", rp.lines[0].text) and call["after"] == ("ryan", rp.lines[2].text)
     await engine.ko(rp.id, 0)
     assert fake_claude.interpret_calls[-1]["before"] is None
+    # a roleplay's speech level comes from the roles (spec korean-translation 3): none is passed
+    assert {c["speech"] for c in fake_claude.interpret_calls} == {None}
 
 
 async def test_ko_of_an_old_reply_sees_what_was_said(engine, fake_claude):

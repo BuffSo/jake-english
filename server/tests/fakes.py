@@ -201,8 +201,9 @@ class FakeClaude:
         self._maybe_fail()
         return noted(text)
 
-    async def interpret(self, frame, line, before, after):
-        self.interpret_calls.append({"frame": frame.model_dump(), "line": line, "before": before, "after": after})
+    async def interpret(self, frame, line, before, after, speech=None):
+        self.interpret_calls.append({"frame": frame.model_dump(), "line": line, "before": before, "after": after,
+                                     "speech": speech})
         if self.interpret_gate is not None:
             await self.interpret_gate.wait()
         self._maybe_fail()

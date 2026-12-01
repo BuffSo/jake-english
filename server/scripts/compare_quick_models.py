@@ -5,7 +5,9 @@ Jake's recommendation (`recommend`, JE_CLAUDE_RECOMMEND) and Ryan's feedback on 
 JE_CLAUDE_QUICK). Interpretation and feedback ask each input of every model in turn, the order alternating, so a
 slow minute hits both. Recommendations run one model after the other: each model's turned-down list follows its own
 answers, so their inputs part after the first press anyway.
-- interpret: the made-up lines below, the kinds that go wrong (numbers, directions, idioms, short answers)
+- interpret: the made-up lines below, the kinds that go wrong (numbers, directions, idioms, short answers), and
+  free-talk lines asked in TALK_SPEECH as the server asks them, flagged when a sentence is not 해요체 or English is
+  left (spec talk-polish 2)
 - recommend: per topic `--presses` suggestions, each turned down for the next as 「다른 걸로요」 does, with the ending
   from the server's `pick_ending` (same seed for every model) and check_jake_recommend's ten made-up recent situations
 - feedback: check_ryan_wording's made-up cases and rule flags, timed to the first text, the first sentence (the voice
@@ -14,8 +16,9 @@ Every answer is printed for reading (the inputs are made up, so the answers may 
 reading them, the flags only point at known mistakes. A summary per job and model ends the run: time, flags, cost.
 `--out` keeps every row as JSON.
 
-Default run (`--runs 2 --presses 7`): 138 calls, about $0.27 (Sonnet $0.0019 an interpretation, $0.003 a suggestion,
-$0.006 a feedback; Haiku about a twentieth). Tell the user how many calls and the cost before running (AGENTS.md).
+Default run (`--runs 2 --presses 7`): 158 calls, about $0.31 (Sonnet $0.0025 an interpretation, $0.003 a suggestion,
+$0.006 a feedback; Haiku about a twentieth). `--only interpret --runs 2` alone is 68 calls, $0.088 (2026-12-01, with the
+free-talk lines and the 말투 rule). Tell the user how many calls and the cost before running (AGENTS.md).
 
 Run in server/: uv run python scripts/compare_quick_models.py [--only interpret|recommend|feedback] [--runs N]
                 [--presses N] [--seed N] [--out results.json]
@@ -43,6 +46,8 @@ import check_ryan_wording as crw  # noqa: E402
 from je_server.claude import QUICKS, Claude, ClaudeUnavailable, heard_ending, pick_ending, strip_endings  # noqa: E402
 from je_server.config import load_settings  # noqa: E402
 from je_server.models import Frame  # noqa: E402
+from je_server.prompts import TALK_SPEECH  # noqa: E402
+from je_server.talk import TALK_FRAME  # noqa: E402
 from je_server.topics import TOPICS  # noqa: E402
 
 # $ per million tokens in/out, for every model a quick job can pick: check_jake_recommend's table (one place to fix)
@@ -127,6 +132,19 @@ INTERPRET = [
      ("ryan", "Hi, are you Minsu?"), ("ryan", "Sure, I'll pop it open for you.")),
     ("worth it", SHOP, ("ryan", "They're a little pricey, but trust me, they're totally worth it."),
      ("user", "How much are these?"), ("user", "Hmm, I'll think about it.")),
+    # free talk (spec talk-polish 2): asked with TALK_SPEECH, as the server asks; a line suggesting a sentence keeps
+    # Ryan's own question apart, reactions included in 해요체
+    ("talk: reaction", TALK_FRAME, ("ryan", "Oh, nice! I love bibimbap. Was it spicy?"),
+     ("user", "I had bibimbap for lunch."), None),
+    ("talk: story", TALK_FRAME, ("ryan", "Sounds relaxing! I stayed home and read a book. What did you do this afternoon?"),
+     ("user", "I just rested at home."), None),
+    ("talk: try saying", TALK_FRAME, ("ryan", "Try saying, I usually take the bus, but sometimes I walk. Do you like walking?"),
+     ("user", "How do I say I take the bus?"), None),
+    ("talk: try saying 2", TALK_FRAME,
+     ("ryan", "Try saying, I'm not sure yet, maybe next week. So, what do you do on Sundays?"),
+     ("user", "How can I answer longer?"), None),
+    ("talk: my turn", TALK_FRAME, ("user", "I cleaned my room yesterday."),
+     ("ryan", "What did you do yesterday?"), None),
 ]
 
 # words that mean the model said what it was given rather than suggested: the message's labels and lists
@@ -173,20 +191,36 @@ def _order(models: dict, i: int) -> list:
     return items if i % 2 == 0 else items[::-1]
 
 
+def speech_flags(ko: str) -> list[str]:
+    """Known mistakes in a free-talk interpretation: a sentence not in 해요체 (ending in -요 or -죠), and English left
+    untranslated (three letters or more in a row)."""
+    out = []
+    for sentence in re.split(r"(?<=[.?!])\s+", ko.strip()):
+        tail = re.sub(r"[^가-힣]+$", "", sentence)
+        if tail and not tail.endswith(("요", "죠")):
+            out.append(f"not 해요체: {tail[-4:]}")
+    if re.search(r"[A-Za-z]{3,}", ko):
+        out.append("English left")
+    return out
+
+
 async def run_interpret(models: dict, runs: int) -> list[dict]:
     rows = []
     for i, (name, frame, line, before, after) in enumerate(INTERPRET):
         for r in range(runs):
             for key, (claude, counting) in _order(models, i + r):
                 n0, t0 = len(counting.log), time.perf_counter()
+                speech = TALK_SPEECH if frame is TALK_FRAME else None
                 try:
-                    ko = await claude.interpret(frame, line, before, after)
+                    ko = await claude.interpret(frame, line, before, after, speech)
                 except ClaudeUnavailable as e:
                     ko = f"!! {e}"
                 secs = time.perf_counter() - t0
-                rows.append({"job": "interpret", "case": name, "model": key, "ko": ko, "secs": secs,
+                flags = speech_flags(ko) if speech else []
+                rows.append({"job": "interpret", "case": name, "model": key, "ko": ko, "secs": secs, "flags": flags,
                              "calls": len(counting.log) - n0, "cost": cost(counting.log[n0:])})
-                print(f"{name:18} {key:6} {secs:4.1f}s  {line[1]}\n{'':26}{ko}")
+                print(f"{name:18} {key:6} {secs:4.1f}s  {line[1]}\n{'':26}{ko}"
+                      + (f"\n{'':26}!! {', '.join(flags)}" if flags else ""))
     return rows
 
 
@@ -254,6 +288,8 @@ def summary(rows: list[dict]) -> None:
             line = f"{job:9} {key:6} n={len(ms)} ${c:.4f} (${c / len(ms):.5f} each)"
             if job == "interpret":
                 line += f" | {med_max([r['secs'] for r in ms])} | retried {sum(r['calls'] > 1 for r in ms)}"
+                talk = [r for r in ms if r["case"].startswith("talk:")]
+                line += f" | free talk flagged {sum(bool(r['flags']) for r in talk)}/{len(talk)}"
             elif job == "recommend":
                 line += (f" | {med_max([r['secs'] for r in ms])}"
                          f" | flagged {sum(any(f != 'swapped' for f in r['flags']) for r in ms)}"
