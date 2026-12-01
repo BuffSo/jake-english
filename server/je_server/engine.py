@@ -24,6 +24,7 @@ from .sentences import NewSentence, SentenceBuffer
 from .threeline import settled
 from .tts import VoiceError
 from .phrases import PHRASES, SOHEE_PHRASES, TALK_OPENERS, TALK_PHRASES, TIPS
+from .prompts import TALK_SPEECH
 from .review import (first_try, group_of, kept_tries, latest_run, past_items, resume_start, said_on, sentence_key,
                      to_resume)
 from .store import Store
@@ -431,7 +432,9 @@ class Engine:
             a = next((i for i in range(idx + 1, len(went)) if not rp.lines[i].dropped), None)
             before = went[b] if b is not None else None
             after = went[a] if a is not None else None
-        ko = await self.claude.interpret(rp.frame, (line.speaker, line.text), before, after)
+        # a free talk's lines all in one speech level (spec talk-polish 2); a roleplay's roles pick theirs
+        speech = TALK_SPEECH if rp.kind == "talk" else None
+        ko = await self.claude.interpret(rp.frame, (line.speaker, line.text), before, after, speech)
         await self.update_line(rp_id, idx, line.text, ko=ko)
         return ko
 

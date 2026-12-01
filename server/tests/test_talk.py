@@ -313,6 +313,18 @@ async def test_hangul_in_the_english_transcript_is_not_compared(talks, engine, s
     ev = await run(talks, rp.id, speech_bytes)
     assert ev[0]["korean"] is True and engine.load(rp.id).lines[1].kind == "ask"
 
+
+async def test_free_talk_is_interpreted_in_haeyo(talks, engine, speech_bytes, fake_claude):
+    # the talk's frame gives no speech level, so lines switched between levels (spec talk-polish 2)
+    from je_server.prompts import TALK_SPEECH
+
+    rp = await talks.create()
+    await run(talks, rp.id, speech_bytes)
+    for idx in (0, 1, 2):
+        await engine.ko(rp.id, idx)
+    assert TALK_SPEECH == "해요체"
+    assert [c["speech"] for c in fake_claude.interpret_calls] == [TALK_SPEECH] * 3
+
 async def test_claude_down_mid_reply_keeps_my_turn_only(talks, engine, speech_bytes, fake_whisper, fake_claude):
     rp = await talks.create()
     fake_claude.talk_fail_after = 1

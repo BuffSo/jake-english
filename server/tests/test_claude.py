@@ -253,6 +253,46 @@ async def test_interpret_keeps_one_line_without_quotes():
     assert ko == "역까지 어떻게 가요?"
 
 
+
+def test_tidy_ko_drops_quotes_anywhere_and_the_stop_before_ragu():
+    # the model quoted a sentence Ryan suggested, and only the outer quote was stripped (spec talk-polish 2)
+    from je_server.claude import tidy_ko
+
+    assert tidy_ko("'버스를 타요.'라고 해 봐요.") == "버스를 타요라고 해 봐요."
+    assert tidy_ko("“좋아요!”라고 말해요. ‘그래요’") == "좋아요라고 말해요. 그래요"
+    assert tidy_ko("「역까지\n어떻게  가요?」") == "역까지 어떻게 가요?"
+    assert tidy_ko("‘좋은 책’이라고 했어요.") == "좋은 책이라고 했어요."
+    # a sentence the model left in English, or one ending in a question
+    assert tidy_ko("'Maybe next week.'라고 말해 봐요.") == "Maybe next week라고 말해 봐요."
+    assert tidy_ko("걷는 거 좋아하세요? 라고 물어봐요.") == "걷는 거 좋아하세요라고 물어봐요."
+
+
+def test_tidy_ko_keeps_apostrophes_inside_english_words():
+    from je_server.claude import tidy_ko
+
+    assert tidy_ko("don't는 하지 말라는 뜻이에요.") == "don't는 하지 말라는 뜻이에요."
+    assert tidy_ko("I’m은 저는이에요.") == "I’m은 저는이에요."
+
+
+async def test_interpret_passes_the_speech_level_when_given():
+    from fakes import FRAME
+    from je_server.models import Frame
+
+    fake = FakeAnthropic([json.dumps({"ko": "버스 타요."}), json.dumps({"ko": "버스 타요."})])
+    await Claude(fake).interpret(Frame(**FRAME), ("ryan", "I take the bus."), None, None, speech="해요체")
+    await Claude(fake).interpret(Frame(**FRAME), ("ryan", "I take the bus."), None, None)
+    with_level, without = (json.loads(r["messages"][0]["content"]) for r in fake.requests)
+    assert with_level["말투"] == "해요체" and "말투" not in without
+
+
+async def test_interpret_tidies_quotes_inside_the_line():
+    from fakes import FRAME
+    from je_server.models import Frame
+
+    fake = FakeAnthropic([json.dumps({"ko": "'버스를 타요.'라고 해 봐요."})])
+    ko = await Claude(fake).interpret(Frame(**FRAME), ("ryan", "Try saying, I take the bus."), None, None)
+    assert ko == "버스를 타요라고 해 봐요."
+
 async def test_interpret_asks_again_without_korean_then_gives_up():
     from fakes import FRAME
     from je_server.models import Frame

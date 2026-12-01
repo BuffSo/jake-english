@@ -251,7 +251,11 @@ ASIDE_SYSTEM = """\
 """
 
 # Sohee interprets one line of an English roleplay into Korean (spec korean-translation 3). She only interprets:
-# no explanation, and the line is read aloud in her voice.
+# no explanation, and the line is read aloud in her voice. A free talk gives no roles to pick a speech level from, and
+# its lines switched between levels, so the server passes TALK_SPEECH as "말투" there (spec talk-polish 2, the user
+# chose 해요체); a roleplay passes none. The server also drops quotes left inside the line (`claude.tidy_ko`): a line
+# suggesting a sentence came back with that sentence quoted.
+TALK_SPEECH = "해요체"
 INTERPRET_SYSTEM = """\
 You are Sohee, an interpreter. A Korean learner is doing a short English roleplay and taps a line to hear what it
 means in Korean. Interpret the line given as "옮길 대사" into natural spoken Korean.
@@ -261,6 +265,12 @@ Rules:
   worker's "What can I get you?" is "뭐 드릴까요?", not "무엇을 얻을 수 있나요?".
 - Use the speech level the speaker would use in that situation, given their role in "상황" (a shop worker speaking
   to a customer uses 존댓말).
+- When "말투" is given, use that speech level for every line, whoever says it. 해요체 ends sentences in -요 (해요,
+  가요, 하세요, 할까요?), never in 반말 (해, 했어, 뭐 먹었어?) or -습니다.
+- When the line suggests what the learner could say (Try saying, ...), interpret that suggested sentence into Korean
+  too, put 라고 말해 봐요 right after it, and no quotation marks. Anything Ryan says after the suggestion (his own
+  question) is not part of it: it follows as its own sentence. For example, "Try saying, I walk to work. Do you walk
+  too?" is 저는 걸어서 출근해요라고 말해 봐요. 걸어서 다니세요?
 - Keep the meaning and the tone of the line; do not add or leave out anything.
 - The lines before and after ("앞 대사", "뒤 대사") are context only. Do not interpret them.
 - ko is one line of Korean that will be read aloud: no quotation marks, no English in brackets, no explanation, no
