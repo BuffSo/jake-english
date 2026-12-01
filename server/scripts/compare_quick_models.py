@@ -16,8 +16,9 @@ Every answer is printed for reading (the inputs are made up, so the answers may 
 reading them, the flags only point at known mistakes. A summary per job and model ends the run: time, flags, cost.
 `--out` keeps every row as JSON.
 
-Default run (`--runs 2 --presses 7`): 138 calls, about $0.27 (Sonnet $0.0019 an interpretation, $0.003 a suggestion,
-$0.006 a feedback; Haiku about a twentieth). Tell the user how many calls and the cost before running (AGENTS.md).
+Default run (`--runs 2 --presses 7`): 158 calls, about $0.31 (Sonnet $0.0025 an interpretation, $0.003 a suggestion,
+$0.006 a feedback; Haiku about a twentieth). `--only interpret --runs 2` alone is 68 calls, $0.088 (2026-12-01, with the
+free-talk lines and the 말투 rule). Tell the user how many calls and the cost before running (AGENTS.md).
 
 Run in server/: uv run python scripts/compare_quick_models.py [--only interpret|recommend|feedback] [--runs N]
                 [--presses N] [--seed N] [--out results.json]
