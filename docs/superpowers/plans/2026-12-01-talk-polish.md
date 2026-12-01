@@ -14,7 +14,7 @@
 
 - 받아쓴 글, 녹음, 맥 기록에서 온 문장(라이언 답, 통역 포함)은 시험, 주석, 문서, 커밋에 쓰지 않는다. 시험 문장은 지어낸다(`REVIEW.md` 「공개 저장소 노출」).
 - 로그에는 숫자만 남긴다. 받아쓴 글을 남기지 않는다(`REVIEW.md` 「녹음 처리」).
-- 같은 소리 비율 기준: `SAME_SOUND = 0.6`(이상이면 영어 차례). 맞는 자모 덩어리는 2자모 이상만 센다.
+- 같은 소리 비율 기준: `SAME_SOUND = 0.6`(이상이면 영어 차례). 맞는 자모 덩어리는 2자모 이상만 센다. (구현 뒤 리뷰에서 0.7로 올리고 사전 낱말 조건 `KNOWN_MIN`을 더했다. 스펙 1.)
 - 확률 기준 `KOREAN_P = 0.98`은 바꾸지 않는다.
 - 자유 대화 통역 말투: `"해요체"`. 역할극에는 말투를 넘기지 않는다.
 - 첫 질문 넷(이 글 그대로): "Hi! What would you like to talk about today?", "Hey! What do you feel like talking about today?", "Hi there! Is there anything you'd like to talk about?", "Hello! What's on your mind today? We can talk about anything."
