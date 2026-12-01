@@ -265,6 +265,9 @@ def test_tidy_ko_drops_quotes_anywhere_and_the_stop_before_ragu():
     # a sentence the model left in English, or one ending in a question
     assert tidy_ko("'Maybe next week.'라고 말해 봐요.") == "Maybe next week라고 말해 봐요."
     assert tidy_ko("걷는 거 좋아하세요? 라고 물어봐요.") == "걷는 거 좋아하세요라고 물어봐요."
+    assert tidy_ko("'버스를 타요.'라고요?") == "버스를 타요라고요?"
+    # a word that only starts with 라고 is not 라고: the sentences stay apart (PR #89 review)
+    assert tidy_ko("좋아요. 라고스는 어때요?") == "좋아요. 라고스는 어때요?"
 
 
 def test_tidy_ko_keeps_apostrophes_inside_english_words():

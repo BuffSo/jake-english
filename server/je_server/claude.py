@@ -74,7 +74,9 @@ ASIDE_LEAKS = ("짚을", "대사 낱말", "들린 낱말", "영어 받아쓰기"
 # (sentences.split) and read 「라고 해 봐요」 on its own.
 QUOTE_MARKS = str.maketrans("", "", "\"“”「」『』‘")
 LONE_APOSTROPHE = re.compile(r"(?<![A-Za-z])['’]|['’](?![A-Za-z])")
-STOP_BEFORE_RAGO = re.compile(r"(?<=[가-힣A-Za-z0-9])[.?!。]+\s*(?=(?:이)?라고)")
+# 라고 as a word, followed by what ends or carries on the quote (라고 해 봐요, 라고요, 라고했어요), not a word that only
+# starts with it (라고스, PR #89 review)
+STOP_BEFORE_RAGO = re.compile(r"(?<=[가-힣A-Za-z0-9])[.?!。]+\s*(?=(?:이)?라고(?:$|[\s.,?!]|[요했하해말들물는도만]))")
 
 
 def tidy_ko(text: str) -> str:
