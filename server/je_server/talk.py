@@ -3,8 +3,9 @@
 A free talk is a record of `kind "talk"`: it has no script, but it is kept like a roleplay and its lines go by number
 along the same routes. Ryan opens with the next of `TALK_OPENERS` in turn. The recordings stay on the Mac and Claude is
 given text only (ADR-0004). Ryan's replies and the fixes are asked with my turns (`messages`, `fix_input`): my Korean
-turns (Hangul in the English transcript, or Korean by whisper's probability, `_hear`) go to Claude marked
-`TALK_KOREAN` and Ryan answers them in English; only the fixes leave them out. Old records'
+turns (Hangul in the English transcript, or Korean by whisper's probability unless the Korean transcript only writes
+the English one's sounds, `_hear`) go to Claude marked `TALK_KOREAN` and Ryan answers them in English; only the fixes
+leave them out. Old records'
 fixed `help` lines are skipped.
 
 A turn (`Talks.turn`) is my line with its try and recording, then Ryan's line: his English reply streamed sentence by
@@ -36,7 +37,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from . import audio, fixes, hints, sentences
+from . import audio, fixes, hints, mixed, sentences
 from .asr import WhisperError
 from .claude import ClaudeUnavailable, _points
 from .compare import FOLLOW_MIN, find_issues, similarity, sounds_close, words
@@ -412,7 +413,7 @@ class Talks:
             n, rec = engine.store.next_rec(rp_id, idx)
             rec.write_bytes(body)  # kept on the Mac (ADR-0004): Claude is given the text only
             try:
-                shown, korean, korean_p = await self._hear(rp_id, idx, n, rec)
+                shown, korean, korean_p, same = await self._hear(rp_id, idx, n, rec)
             except _Unheard as e:
                 yield engine.talk_error(e.code)  # no line is kept; the recording stays, as in a roleplay
                 return
@@ -467,9 +468,9 @@ class Talks:
             timings["total"] = time.perf_counter() - t0
             await self._keep_timings(rp_id, idx, n, timings)
             # times and counts only, never what was said (REVIEW.md 「녹음 처리」)
-            log.info("talk %s/%d n=%d korean=%s korean_p=%.3f helped=%s dropped=%s transcribed=%.2f "
+            log.info("talk %s/%d n=%d korean=%s korean_p=%.3f same_sound=%s helped=%s dropped=%s transcribed=%.2f "
                      "first_text=%.2f first_audio=%.2f total=%.2f", rp_id, idx, n, korean, korean_p,
-                     given is not None, dropped, timings["transcribed"], timings.get("first_text", 0),
+                     "-" if same is None else f"{same:.2f}", given is not None, dropped, timings["transcribed"], timings.get("first_text", 0),
                      timings.get("first_audio", 0), timings["total"])
             if not failed and not dropped:  # the app has left a dropped turn: it reads none of its events
                 yield {"type": "done", "idx": ryan}
@@ -504,12 +505,14 @@ class Talks:
             except VoiceError:
                 log.info("cut reply sound failed")  # 「🔊 듣기」 skips it
 
-    async def _hear(self, rp_id: str, idx: int, n: int, rec: Path) -> tuple[str, bool, float]:
-        """What I said, whether it was Korean, and the probability whisper gave Korean. Korean is Hangul in the English
-        transcript, or that probability at `KOREAN_P` or more (a question whisper translated, spec 3); then it is heard
-        again in Korean. Korean only by the probability needs Hangul from that second pass, else the English turn
-        stands: Claude is not told English text is Korean. _Unheard: the recording holds no turn. The WAV is deleted
-        after."""
+    async def _hear(self, rp_id: str, idx: int, n: int, rec: Path) -> tuple[str, bool, float, float | None]:
+        """What I said, whether it was Korean, the probability whisper gave Korean, and the same-sound share of the two
+        transcripts (None when not compared). Korean is Hangul in the English transcript, or that probability at
+        `KOREAN_P` or more (a question whisper translated, spec 3); then it is heard again in Korean. Korean only by the
+        probability needs Hangul from that second pass, else the English turn stands: Claude is not told English text
+        is Korean. It also needs a Korean transcript that does not just write the English one's sounds (`mixed`, spec
+        talk-polish 1): that is English said with a Korean accent, and the English transcript is what was said.
+        _Unheard: the recording holds no turn. The WAV is deleted after."""
         whisper = self.engine.whisper
         wav = self.engine.store.tmp_dir / f"{rp_id}-{idx}-{n}.wav"
         try:
@@ -526,7 +529,7 @@ class Talks:
             heard, korean_p = await whisper.transcribe_english(wav)
             hangul = bool(HANGUL.search(heard))
             korean = hangul or korean_p >= KOREAN_P
-            shown = heard
+            shown, same = heard, None
             if korean:
                 # Korean said with 「말하기」: heard again in Korean
                 try:
@@ -536,7 +539,9 @@ class Talks:
                     log.info("korean transcription failed: %s", e)
                     korean = hangul
                 else:
-                    if hangul or HANGUL.search(again):
+                    if not hangul and HANGUL.search(again):
+                        same = mixed.same_sound(heard, again)
+                    if hangul or (HANGUL.search(again) and same < mixed.SAME_SOUND):
                         shown = again
                     else:
                         korean = False
@@ -544,7 +549,7 @@ class Talks:
             wav.unlink(missing_ok=True)
         if not (words(shown) or HANGUL.search(shown)):
             raise _Unheard("no_speech")
-        return shown, korean, korean_p
+        return shown, korean, korean_p, same
 
     async def _reply_text(self, rp_id: str) -> AsyncIterator[str]:
         """Ryan's reply from Claude, given the talk so far as turns (spec 4). No text at all is Claude not answering."""
