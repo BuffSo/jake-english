@@ -1,6 +1,6 @@
 """The same-sound share of a free-talk turn's two transcripts (spec docs/superpowers/specs/2026-12-01-talk-polish-design.md
 1). Every sentence here is made up."""
-from je_server.mixed import SAME_SOUND, romanized, same_sound
+from je_server.mixed import KNOWN_MIN, SAME_SOUND, known_share, romanized, same_sound
 
 
 def test_romanized_reads_korean_words_whisper_wrote_in_latin():
@@ -51,3 +51,11 @@ def test_reading_never_raises(monkeypatch):
 
     monkeypatch.setattr(hangul, "reading", broken)
     assert 0.0 <= same_sound("I went home.", "아이 웬트 홈") <= 1.0
+
+
+def test_known_share_counts_dictionary_words():
+    # Korean whisper wrote in romanization instead of translating has no English words, though its sounds match the
+    # Korean pass (final review): the turn must stay Korean
+    assert known_share("Jal moreugesseoyo.") == 0.0 and known_share("-") == 0.0
+    assert known_share("I ate gamjatang for lunch.") == 0.8 > KNOWN_MIN
+    assert known_share("Ne, majayo.") == 0.5 and not known_share("Ne, majayo.") > KNOWN_MIN

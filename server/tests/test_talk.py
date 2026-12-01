@@ -311,6 +311,17 @@ async def test_korean_by_probability_with_a_korean_dish_stays_english(talks, eng
     assert engine.load(rp.id).lines[1].kind == "turn"
 
 
+async def test_korean_whisper_wrote_in_latin_stays_korean(talks, engine, speech_bytes, fake_whisper, fake_claude):
+    # the same sounds, but no English words: Korean said, romanized instead of translated (final review)
+    fake_whisper.by_lang = {"en": "Jal moreugesseoyo.", "ko": "잘 모르겠어요."}
+    fake_whisper.korean_p = 0.99
+    rp = await talks.create()
+    ev = await run(talks, rp.id, speech_bytes)
+    assert ev[0] == {"type": "heard", "text": "잘 모르겠어요.", "n": 1, "idx": 1, "korean": True}
+    assert engine.load(rp.id).lines[1].kind == "ask"
+    assert fake_claude.talk_calls[-1][-1]["content"] == TALK_KOREAN + "잘 모르겠어요."
+
+
 async def test_hangul_in_the_english_transcript_is_not_compared(talks, engine, speech_bytes, fake_whisper):
     # whisper kept both languages as said: a Korean turn as before, whatever the sounds
     fake_whisper.by_lang = {"en": "오늘은 그냥 I just relaxed", "ko": "오늘은 그냥 I just relaxed"}
@@ -517,7 +528,7 @@ async def test_turn_log_has_times_and_counts_only(talks, speech_bytes, fake_whis
     fake_whisper.korean_p = 0.25
     rp = await talks.create()
     await run(talks, rp.id, speech_bytes)
-    assert f"talk {rp.id}/1 n=1 korean=False korean_p=0.250 same_sound=- " in caplog.text
+    assert f"talk {rp.id}/1 n=1 korean=False korean_p=0.250 same_sound=- known=- " in caplog.text
     assert fake_whisper.text not in caplog.text and not [s for s in REPLY if s in caplog.text]
 
 
@@ -528,7 +539,7 @@ async def test_turn_log_has_the_same_sound_share_when_compared(talks, speech_byt
     fake_whisper.korean_p = 0.995
     rp = await talks.create()
     await run(talks, rp.id, speech_bytes)
-    assert re.search(rf"talk {rp.id}/1 n=1 korean=True korean_p=0.995 same_sound=0\.\d\d ", caplog.text)
+    assert re.search(rf"talk {rp.id}/1 n=1 korean=True korean_p=0.995 same_sound=0\.\d\d known=\d\.\d\d ", caplog.text)
     assert not [t for t in fake_whisper.by_lang.values() if t in caplog.text]
 
 
