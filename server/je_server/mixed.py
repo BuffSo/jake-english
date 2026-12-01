@@ -8,11 +8,13 @@ Hangul by their sound, so the turn was kept as a Korean ask and left out of the 
 into Hangul sounds (English words by their CMUdict reading, `hangul.reading`; words it lacks, as whisper writes Korean
 words in the Revised Romanization, by `romanized`) and their letters (jamo) matched.
 
-`same_sound` is the smaller of the two shares of matched letters; `known_share` keeps out romanized Korean. Real Korean turns heard again this way (17 of the
-learner's recordings) were at most 0.41, a short question on an English phrase; made-up Korean ones under 0.29;
-English said with a Korean accent 0.75-0.97 (made up) and 0.83 (the real turn); real English the probability had left
-English 0.85 and 0.88. `SAME_SOUND` sits between. Both shares count: one English word whisper kept from a long Korean
-sentence leaves the Korean share low, a translation that adds words leaves the English share low.
+`same_sound` is the smaller of the two shares of matched letters; `known_share` keeps out romanized Korean. Real Korean
+turns heard again this way (17 of the learner's recordings) were at most 0.41, a short question on an English phrase;
+made-up Korean ones under 0.29; English said with a Korean accent 0.75-0.97 (made up) and 0.83 (the real turn); real
+English the probability had left English 0.85 and 0.88. The bar was 0.6 at first; the PR #89 reviews made up Korean
+questions quoting a long English phrase at 0.62 and 0.65, so `SAME_SOUND` is 0.7, below the lowest English (0.75). Both
+shares count: one English word whisper kept from a long Korean sentence leaves the Korean share low, a translation that
+adds words leaves the English share low.
 """
 from __future__ import annotations
 
@@ -21,7 +23,7 @@ import re
 
 from . import cmu, hangul
 
-SAME_SOUND = 0.6
+SAME_SOUND = 0.7
 # Korean whisper wrote in romanization instead of translating matches the Korean pass letter for letter (Jal
 # moreugesseoyo. and 잘 모르겠어요. are 0.93, final review), so English also needs English words: more than half of the
 # English transcript's words in CMUdict. The real turn of 2026-12-01 had 3 of 5 (its dish not in it), made-up accented
@@ -43,8 +45,9 @@ INITIAL = {"kk": "ㄲ", "tt": "ㄸ", "pp": "ㅃ", "ss": "ㅆ", "jj": "ㅉ", "ch"
            "f": "ㅍ", "v": "ㅂ", "s": "ㅅ", "j": "ㅈ", "z": "ㅈ", "h": "ㅎ", "x": "ㅅ"}
 FINAL = {"ng": "ㅇ", "k": "ㄱ", "g": "ㄱ", "n": "ㄴ", "t": "ㅅ", "d": "ㄷ", "l": "ㄹ", "r": "ㄹ", "m": "ㅁ", "p": "ㅂ",
          "b": "ㅂ"}
-# a w or y before a vowel belongs to it (gwa, yeo); otherwise letters split into vowel and consonant runs
-RUNS = re.compile(r"((?:[wy](?=[aeiou]))?[aeiouy]+)|([^aeiouy]+)")
+# a w or y before a vowel belongs to it (gwa, yeo): a consonant run stops before such a w (it once took the w, and gwa
+# was read 아, PR #89 review); otherwise letters split into vowel and consonant runs
+RUNS = re.compile(r"((?:[wy](?=[aeiou]))?[aeiouy]+)|((?:(?!w[aeiou])[^aeiouy])+)")
 
 
 def romanized(word: str) -> str:

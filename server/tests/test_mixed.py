@@ -8,6 +8,11 @@ def test_romanized_reads_korean_words_whisper_wrote_in_latin():
         ["잡채", "냉면", "감자탕", "전주", "떡보끼"]
 
 
+def test_romanized_keeps_the_consonant_before_w():
+    # PR #89 review: the consonant run took the w with it, and both letters were lost (gwa read as 아)
+    assert romanized("Gwangju") == "광주" and romanized("gwa") == "과"
+
+
 def test_romanized_without_a_vowel_is_empty():
     assert romanized("hmm") == "" and romanized("") == ""
 
@@ -29,6 +34,12 @@ def test_latin_words_with_a_korean_dish_are_the_same_sound():
 def test_a_translated_korean_question_is_not():
     assert same_sound("How do you say I went to the river?", "강가에 갔다는 말은 어떻게 해요?") < SAME_SOUND
     assert same_sound("What does piece of cake mean?", "피스 오브 케이크가 무슨 뜻이에요?") < SAME_SOUND
+
+
+def test_a_korean_question_quoting_a_long_phrase_is_not():
+    # PR #89 review: the quoted phrase takes most of the Korean transcript (0.62 against a bar of 0.6)
+    assert same_sound("I'm looking forward to it. What does this mean?",
+                      "I'm looking forward to it 이거 무슨 뜻이에요?") < SAME_SOUND
 
 
 def test_one_english_word_in_long_korean_is_not():
