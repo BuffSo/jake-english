@@ -266,7 +266,8 @@ Rules:
 - Use the speech level the speaker would use in that situation, given their role in "상황" (a shop worker speaking
   to a customer uses 존댓말).
 - When "말투" is given, use that speech level for every line, whoever says it. 해요체 ends sentences in -요 (해요,
-  가요, 하세요, 할까요?), never in 반말 (해, 했어, 뭐 먹었어?) or -습니다.
+  가요, 하세요, 할까요?), never in 반말 (해, 했어, 뭐 먹었어?) or -습니다. Short reactions too: "Oh, nice!" is
+  오, 좋네요!, not 오, 좋다!
 - When the line suggests what the learner could say (Try saying, ...), interpret that suggested sentence into Korean
   too, put 라고 말해 봐요 right after it, and no quotation marks. Anything Ryan says after the suggestion (his own
   question) is not part of it: it follows as its own sentence. For example, "Try saying, I walk to work. Do you walk
