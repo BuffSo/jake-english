@@ -1293,16 +1293,68 @@ def _helped_talk(*, drop_helped: bool):
 
 
 def test_a_dropped_helped_turn_lets_the_next_turn_be_helped():
-    from je_server.talk import _from_full
+    from je_server.talk import _from_given
     heard = "I turned light at the bank."
-    assert _from_full(_helped_talk(drop_helped=False), heard) == (None, False, [])  # that turn was already helped
+    assert _from_given(_helped_talk(drop_helped=False), heard) == (None, "sohee", False, [])  # that turn was already helped
     # dropped: the reply 0 is his latest live reply and the turn said again is compared to its sentence too
-    full, followed, issues = _from_full(_helped_talk(drop_helped=True), heard)
-    assert full == "I turned right at the bank." and followed and issues
+    full, by, followed, issues = _from_given(_helped_talk(drop_helped=True), heard)
+    assert full == "I turned right at the bank." and by == "sohee" and followed and issues
     # his latest reply is found past a dropped reply
     rp = _helped_talk(drop_helped=True)
     rp.lines[0] = rp.lines[0].model_copy(update={"hint": None})
-    assert _from_full(rp, heard) == (None, False, [])
+    assert _from_given(rp, heard) == (None, "sohee", False, [])
+
+
+def _say_talk(*, dropped_say: bool = False):
+    """Ryan's reply 0, the sentence he gave me to say (line 1), then nothing yet."""
+    rp = _talk(("ryan", "reply", "Where did he go?"), ("user", "say", "My father went to the market."))
+    return _gone(rp, 1) if dropped_say else rp
+
+
+@pytest.mark.parametrize("heard, followed, points", [
+    ("My father want to the market.", True, [("went", "want")]),  # sounds close: a transcription slip
+    ("My father went to market.", True, [("the", "")]),  # one word left out
+    ("My dad went to the market.", True, []),  # a far word swapped: mine
+    ("My father went.", True, []),  # several words left out: mine
+])
+def test_turn_after_ryans_sentence_is_compared_with_it(heard, followed, points):
+    from je_server.talk import _from_given
+    given, by, got_followed, issues = _from_given(_say_talk(), heard)
+    assert given == "My father went to the market." and by == "ryan" and got_followed is followed
+    assert [(i.target, i.heard) for i in issues] == points
+
+
+def test_far_from_ryans_sentence_is_a_plain_turn():
+    from je_server.talk import _from_given
+    assert _from_given(_say_talk(), "I like pizza a lot.") == (None, "sohee", False, [])
+
+
+def test_helped_by_ryan_tells_claude_with_its_own_note():
+    from je_server.prompts import TALK_HELPED, TALK_HELPED_RYAN
+    rp = _talk(("ryan", "reply", "Where did he go?"), ("user", "say", "My father went to the market."),
+               ("user", "turn", "My father went to market."))
+    rp.lines[2] = rp.lines[2].model_copy(update={"given": "My father went to the market.", "given_by": "ryan"})
+    assert messages(rp)[-1] == {"role": "user", "content": "My father went to market.\n" + TALK_HELPED_RYAN}
+    rp.lines[2] = rp.lines[2].model_copy(update={"given_by": "sohee"})
+    assert messages(rp)[-1]["content"].endswith(TALK_HELPED) and TALK_HELPED_RYAN not in repr(messages(rp))
+
+
+async def test_korean_turn_after_ryans_sentence_is_not_compared(talks, engine, speech_bytes, fake_whisper, fake_claude):
+    rp = await talks.create()
+    saved = engine.load(rp.id)
+    saved.lines.append(saved.lines[0].model_copy(update={"idx": 1, "speaker": "user", "kind": "say",
+                                                         "text": "My father went to the market."}))
+    engine.store.save(saved)
+    fake_whisper.text = "아버지는 시장에 갔어요"
+    ev = await run(talks, rp.id, speech_bytes)
+    assert ev[0]["korean"] is True
+    line = engine.load(rp.id).lines[2]
+    assert line.kind == "ask" and line.given is None and line.given_by == "sohee"
+
+
+def test_dropped_say_line_is_not_compared():
+    from je_server.talk import _from_given
+    assert _from_given(_say_talk(dropped_say=True), "My father went to the market.") == (None, "sohee", False, [])
 
 
 async def _stored(talks, *lines):

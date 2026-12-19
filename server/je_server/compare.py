@@ -335,6 +335,13 @@ def sounds_close(i: Issue) -> bool:
     return d is not None and d[0] <= SOUND_MAX_EDITS
 
 
+def say_keep(i: Issue) -> bool:
+    """`sounds_close`, or one word of Ryan's sentence not heard: said with help from his short sentence, a left-out
+    word is a slip the transcript shows, but two left out, or a word swapped for a far one, are my own words (spec
+    talk-say-it 4)."""
+    return sounds_close(i) or (len(i.target.split()) == 1 and i.heard == "")
+
+
 def find_issues(target: str, heard: str, limit: int, keep: Callable[[Issue], bool] | None = None) -> list[Issue]:
     """At most `limit` differences, front of the line first. Past the limit a second issue with the same listed
     sound is skipped, so Ryan does not give the same sound tip twice (spec 「평가」 5). `keep`: only the differences

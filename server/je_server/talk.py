@@ -42,15 +42,16 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from . import audio, fixes, hints, mixed, sentences
 from .asr import WhisperError
 from .claude import ClaudeUnavailable, _points
-from .compare import FOLLOW_MIN, find_issues, similarity, sounds_close, words
+from .compare import FOLLOW_MIN, find_issues, say_keep, similarity, sounds_close, words
 from .engine import HANGUL, MAX_SECONDS, NEAR_MIN, Engine, NotFound, _keep
 from .models import Attempt, Fix, Frame, Hint, Issue, Roleplay, Said, ScriptLine, ThreeLine
 from .phrases import SOHEE_PHRASES, TALK_OPENERS
-from .prompts import TALK_CUT, TALK_CUT_SILENT, TALK_ECHO, TALK_HELPED, TALK_KOREAN, TALK_SAY, TALK_START
+from .prompts import TALK_CUT, TALK_CUT_SILENT, TALK_ECHO, TALK_HELPED, TALK_HELPED_RYAN, TALK_KOREAN, TALK_SAY, TALK_START
 from .sayit import SayFound, split_say
 from .tts import VoiceError
 
@@ -111,7 +112,8 @@ def _voiced(said: list[str], cut: int | None) -> tuple[str, str]:
 
 def messages(rp: Roleplay) -> list[dict]:
     """What Claude is given for Ryan's next answer: the start, Ryan's replies (assistant) and my turns (user). A Korean
-    turn is marked `TALK_KOREAN`; a turn said from Sohee's full sentence is what was heard, then `TALK_HELPED`. When
+    turn is marked `TALK_KOREAN`; a turn said from Sohee's full sentence is what was heard, then `TALK_HELPED`
+    (`TALK_HELPED_RYAN` when from the sentence Ryan gave me). When
     my last line is an English turn and its number is a multiple of three (the 3rd, 6th ...; Korean turns do not count,
     helped ones do), the server allows Ryan to echo the right form: `TALK_ECHO` ends that last message only (with the
     cue Ryan recast nearly every mistake, so this gives about a third of them, spec 4 「되받기」). A sentence Ryan gave
@@ -127,7 +129,8 @@ def messages(rp: Roleplay) -> list[dict]:
         elif line.kind == "say":  # right after his reply: joined to it below
             role, text = "assistant", f"{TALK_SAY} {line.text}"
         elif line.kind == "turn":
-            role, text = "user", line.text if line.given is None else line.text + "\n" + TALK_HELPED
+            role, text = "user", line.text if line.given is None else line.text + "\n" + (
+                TALK_HELPED_RYAN if line.given_by == "ryan" else TALK_HELPED)
         elif line.kind == "ask":
             role, text = "user", TALK_KOREAN + line.text
         else:
@@ -177,27 +180,37 @@ def helped_input(helped: dict[int, fixes.Helped]) -> list[dict]:
             for idx, h in sorted(helped.items())]
 
 
-def _from_full(rp: Roleplay, heard: str) -> tuple[str | None, bool, list[Issue]]:
-    """The sentence my English turn was said from, whether it followed it, and the words heard differently: Sohee's
-    full sentence on Ryan's latest reply, once shown, when the turn is near it or follows it, by the bounds of a
-    roleplay's line (`Engine._attempt`). His latest reply is the one I answer, also when his reply to my last turn
-    failed (Claude down): the app's 「소희 찬스」 stays on it (`lastReply`). Not when a turn of mine after it was
-    already said from that sentence. Those words are kept so the fixes do not take a transcription slip for my grammar
-    (spec 9 「그 문장을 말하면」), but only those that sound close (`compare.sounds_close`): Sohee says I may swap words
-    (「낱말을 바꿔 말해도 돼요」), so a word swapped, added or left out is mine, not a mishearing to fix as 「X가 Y처럼
-    들렸어요」 (final review). Else, or far from it (my own words), a plain turn: None, False, []."""
+def _from_given(rp: Roleplay, heard: str) -> tuple[str | None, Literal["sohee", "ryan"], bool, list[Issue]]:
+    """The sentence my English turn was said from, who gave it, whether I followed it, and the words heard
+    differently. His latest reply is the one I answer, also when his reply to my last turn failed (Claude down): the
+    app's 「소희 찬스」 stays on it (`lastReply`). If a live `say` line follows it, the sentence he gave me is what I
+    am compared with (`by="ryan"`, spec talk-say-it 4), also when Sohee's full sentence was shown on that reply; else
+    Sohee's full sentence on it, once shown (`by="sohee"`), by the bounds of a roleplay's line (`Engine._attempt`).
+    Either way not when a turn of mine after the reply was already said from a sentence. Those words are kept so the
+    fixes do not take a transcription slip for my grammar (spec 9 「그 문장을 말하면」), but only those that sound
+    close (`compare.sounds_close`; for Ryan's short sentence also one word left out, `compare.say_keep`): a word
+    swapped or added is mine, not a mishearing to fix as 「X가 Y처럼 들렸어요」 (final review). Else, or far from
+    it (my own words), a plain turn: None, "sohee", False, []."""
+    plain: tuple[None, Literal["sohee"], bool, list[Issue]] = (None, "sohee", False, [])
     lines = live(rp)  # a dropped turn said from the sentence does not count: the turn said again is compared to it too
     at = next((i for i in range(len(lines) - 1, -1, -1)
                if lines[i].speaker == "ryan" and lines[i].kind == "reply"), None)
-    hint = lines[at].hint if at is not None else None
-    if hint is None or not hint.full_shown:
-        return None, False, []
+    if at is None:
+        return plain
+    say = lines[at + 1] if at + 1 < len(lines) and lines[at + 1].kind == "say" else None
+    hint = lines[at].hint
+    if say is not None:
+        target, by, keep = say.text, "ryan", say_keep
+    elif hint is not None and hint.full_shown:
+        target, by, keep = hint.full, "sohee", sounds_close
+    else:
+        return plain
     if any(line.kind == "turn" and line.given is not None for line in lines[at + 1:]):
-        return None, False, []
-    close = similarity(hint.full, heard)
+        return plain
+    close = similarity(target, heard)
     if close < NEAR_MIN:
-        return None, False, []
-    return hint.full, close >= FOLLOW_MIN, find_issues(hint.full, heard, limit=2, keep=sounds_close)
+        return plain
+    return target, by, close >= FOLLOW_MIN, find_issues(target, heard, limit=2, keep=keep)
 
 
 class TalkEnded(Exception):
@@ -451,9 +464,9 @@ class Talks:
                 yield engine.talk_error(e.code)  # no line is kept; the recording stays, as in a roleplay
                 return
             timings["transcribed"] = time.perf_counter() - t0
-            given, followed, issues = (None, False, []) if korean else _from_full(rp, shown)
+            given, by, followed, issues = (None, "sohee", False, []) if korean else _from_given(rp, shown)
             await self._add(rp_id, ScriptLine(idx=idx, speaker="user", text=shown, kind="ask" if korean else "turn",
-                                              given=given),
+                                              given=given, given_by=by),
                             Attempt(n=n, mode="turn", heard=shown, followed=followed, issues=issues, say_ko="",
                                     audio=[], timings=timings, at=datetime.now().isoformat(timespec="seconds")))
             # from here a drop of my line stops this turn: the app may send it as soon as it has my line (spec
