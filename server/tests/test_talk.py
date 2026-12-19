@@ -395,7 +395,7 @@ async def test_claude_down_mid_reply_frees_the_talk_at_the_error(talks, engine, 
     assert [(l.speaker, l.kind) for l in engine.load(rp.id).lines] == [("ryan", "reply"), ("user", "turn")]
 
 
-@pytest.mark.parametrize("pieces", [[], ["  "]])
+@pytest.mark.parametrize("pieces", [[], ["  "], [">>"], ["\n>> ", "  "]])
 async def test_a_reply_without_text_is_claude_down(talks, engine, speech_bytes, fake_claude, pieces):
     fake_claude.talk_pieces = pieces
     rp = await talks.create()
@@ -1180,8 +1180,8 @@ def test_helped_input_is_what_claude_is_given_for_the_helped_turns():
     issue = Issue(target="right", heard="light", sound=("R", "L"), explain="R 설명이에요.")
     helped = {7: Helped("I turned right.", "I turned light.", [issue]), 3: Helped("I went home.", "I want home.", [])}
     assert helped_input(helped) == [
-        {"차례": 3, "알려 준 문장": "I went home.", "들린 말": "I want home.", "짚을 것": []},
-        {"차례": 7, "알려 준 문장": "I turned right.", "들린 말": "I turned light.",
+        {"차례": 3, "알려 준 사람": "소희", "알려 준 문장": "I went home.", "들린 말": "I want home.", "짚을 것": []},
+        {"차례": 7, "알려 준 사람": "소희", "알려 준 문장": "I turned right.", "들린 말": "I turned light.",
          "짚을 것": [{"대사 낱말": "right", "들린 낱말": "light", "소리 내는 법": "R 설명이에요."}]},
     ]
 
@@ -1215,7 +1215,7 @@ async def test_end_fixes_a_helped_turn_last_with_the_macs_points(talks, engine, 
                               "sound": dict(NO_SOUND)}, fix_item(0, 1)]
     body = await talks.end(rp_id)
     [sent] = fake_claude.fix_helped
-    assert sent == [{"차례": 3, "알려 준 문장": full, "들린 말": heard,
+    assert sent == [{"차례": 3, "알려 준 사람": "소희", "알려 준 문장": full, "들린 말": heard,
                      "짚을 것": [{"대사 낱말": "right", "들린 낱말": "light", "소리 내는 법": find("R", "L").explain}]}]
     assert [c["차례"] for c in fake_claude.fix_calls[0]] == [0, 1, 2, 3, 4]  # the helped turn is in the talk
     added = engine.load(rp_id).lines[5:]
@@ -1293,16 +1293,68 @@ def _helped_talk(*, drop_helped: bool):
 
 
 def test_a_dropped_helped_turn_lets_the_next_turn_be_helped():
-    from je_server.talk import _from_full
+    from je_server.talk import _from_given
     heard = "I turned light at the bank."
-    assert _from_full(_helped_talk(drop_helped=False), heard) == (None, False, [])  # that turn was already helped
+    assert _from_given(_helped_talk(drop_helped=False), heard) == (None, "sohee", False, [])  # that turn was already helped
     # dropped: the reply 0 is his latest live reply and the turn said again is compared to its sentence too
-    full, followed, issues = _from_full(_helped_talk(drop_helped=True), heard)
-    assert full == "I turned right at the bank." and followed and issues
+    full, by, followed, issues = _from_given(_helped_talk(drop_helped=True), heard)
+    assert full == "I turned right at the bank." and by == "sohee" and followed and issues
     # his latest reply is found past a dropped reply
     rp = _helped_talk(drop_helped=True)
     rp.lines[0] = rp.lines[0].model_copy(update={"hint": None})
-    assert _from_full(rp, heard) == (None, False, [])
+    assert _from_given(rp, heard) == (None, "sohee", False, [])
+
+
+def _say_talk(*, dropped_say: bool = False):
+    """Ryan's reply 0, the sentence he gave me to say (line 1), then nothing yet."""
+    rp = _talk(("ryan", "reply", "Where did he go?"), ("user", "say", "My father went to the market."))
+    return _gone(rp, 1) if dropped_say else rp
+
+
+@pytest.mark.parametrize("heard, followed, points", [
+    ("My father want to the market.", True, [("went", "want")]),  # sounds close: a transcription slip
+    ("My father went to market.", True, [("the", "")]),  # one word left out
+    ("My dad went to the market.", True, []),  # a far word swapped: mine
+    ("My father went.", True, []),  # several words left out: mine
+])
+def test_turn_after_ryans_sentence_is_compared_with_it(heard, followed, points):
+    from je_server.talk import _from_given
+    given, by, got_followed, issues = _from_given(_say_talk(), heard)
+    assert given == "My father went to the market." and by == "ryan" and got_followed is followed
+    assert [(i.target, i.heard) for i in issues] == points
+
+
+def test_far_from_ryans_sentence_is_a_plain_turn():
+    from je_server.talk import _from_given
+    assert _from_given(_say_talk(), "I like pizza a lot.") == (None, "sohee", False, [])
+
+
+def test_helped_by_ryan_tells_claude_with_its_own_note():
+    from je_server.prompts import TALK_HELPED, TALK_HELPED_RYAN
+    rp = _talk(("ryan", "reply", "Where did he go?"), ("user", "say", "My father went to the market."),
+               ("user", "turn", "My father went to market."))
+    rp.lines[2] = rp.lines[2].model_copy(update={"given": "My father went to the market.", "given_by": "ryan"})
+    assert messages(rp)[-1] == {"role": "user", "content": "My father went to market.\n" + TALK_HELPED_RYAN}
+    rp.lines[2] = rp.lines[2].model_copy(update={"given_by": "sohee"})
+    assert messages(rp)[-1]["content"].endswith(TALK_HELPED) and TALK_HELPED_RYAN not in repr(messages(rp))
+
+
+async def test_korean_turn_after_ryans_sentence_is_not_compared(talks, engine, speech_bytes, fake_whisper, fake_claude):
+    rp = await talks.create()
+    saved = engine.load(rp.id)
+    saved.lines.append(saved.lines[0].model_copy(update={"idx": 1, "speaker": "user", "kind": "say",
+                                                         "text": "My father went to the market."}))
+    engine.store.save(saved)
+    fake_whisper.text = "아버지는 시장에 갔어요"
+    ev = await run(talks, rp.id, speech_bytes)
+    assert ev[0]["korean"] is True
+    line = engine.load(rp.id).lines[2]
+    assert line.kind == "ask" and line.given is None and line.given_by == "sohee"
+
+
+def test_dropped_say_line_is_not_compared():
+    from je_server.talk import _from_given
+    assert _from_given(_say_talk(dropped_say=True), "My father went to the market.") == (None, "sohee", False, [])
 
 
 async def _stored(talks, *lines):
@@ -1607,3 +1659,231 @@ async def test_drop_log_has_counts_only(talks, speech_bytes, fake_whisper, fake_
     await turn
     assert f"talk drop {rp.id}/1 lines=1 running=True" in caplog.text
     assert fake_whisper.text not in caplog.text and not [s for s in REPLY if s in caplog.text]
+
+
+# --- Ryan's say-it sentence (docs/superpowers/specs/2026-12-19-talk-say-it-design.md 2) ---------------------------
+
+LEAD = ["Oh, a picnic!", "You can say it like this:"]  # the voice cuts at the marker, after the colon too
+SAY = "I had a picnic in the park."
+SAY_PIECES = ["Oh, a picnic! ", "You can say it like this:", "\n>> ", SAY]
+
+
+async def said_with(talks, fake_claude, speech_bytes, pieces=SAY_PIECES) -> tuple[str, list[dict]]:
+    """A talk with Ryan's opener (0), my turn (1) and his reply (2) written as `pieces`, and the turn's events: by
+    default a reply that gives me a sentence to say (3)."""
+    fake_claude.talk_pieces = list(pieces)
+    rp = await talks.create()
+    return rp.id, await run(talks, rp.id, speech_bytes)
+
+
+async def test_turn_with_a_say_sentence_keeps_a_say_line(talks, engine, speech_bytes, fake_claude, fake_voice):
+    rp_id, _ = await said_with(talks, fake_claude, speech_bytes)
+    lines = engine.load(rp_id).lines
+    assert [(l.idx, l.speaker, l.kind) for l in lines] == [(0, "ryan", "reply"), (1, "user", "turn"),
+                                                          (2, "ryan", "reply"), (3, "user", "say")]
+    reply, say = lines[2], lines[3]
+    assert reply.text == " ".join(LEAD)
+    assert reply.parts == [Said(text=s, audio=fake_voice.key("ryan", "english", s)) for s in LEAD]
+    key = fake_voice.key("ryan", "english", SAY)
+    assert (say.text, say.parts, say.audio) == (SAY, [Said(text=SAY, audio=key)], key)
+
+
+async def test_reply_event_carries_the_say_sentence(talks, speech_bytes, fake_claude, fake_voice):
+    _, ev = await said_with(talks, fake_claude, speech_bytes)
+    [reply] = [e for e in ev if e["type"] == "reply"]
+    keys = [fake_voice.key("ryan", "english", s) for s in [*LEAD, SAY]]
+    assert reply == {"type": "reply", "idx": 2, "kind": "reply",
+                     "parts": [{"text": s, "audio": k} for s, k in zip(LEAD, keys)],
+                     "say": {"idx": 3, "text": SAY, "parts": [{"text": SAY, "audio": keys[2]}]}}
+    # one sound per sentence before the marker, then the sentence to say
+    assert [e["key"] for e in ev if e["type"] == "audio"] == keys
+    assert "".join(e["delta"] for e in ev if e["type"] == "text") == "Oh, a picnic! You can say it like this: " + SAY
+    assert ev[-1] == {"type": "done", "idx": 2}
+
+
+async def test_reply_without_marker_has_no_say_key(talks, engine, speech_bytes):
+    rp = await talks.create()
+    ev = await run(talks, rp.id, speech_bytes)
+    [reply] = [e for e in ev if e["type"] == "reply"]
+    assert set(reply) == {"type", "idx", "kind", "parts"}
+    assert [l.kind for l in engine.load(rp.id).lines] == ["reply", "turn", "reply"]
+
+
+@pytest.mark.parametrize("after, text, parts", [
+    # Korean is no sentence to say (spec 2 「맥의 검사」): it stays in Ryan's bubble, cut where its sound was
+    ("저는 공원에 갔어요.", " ".join(LEAD) + " 저는 공원에 갔어요.", [*LEAD, "저는 공원에 갔어요."]),
+    ("  ", " ".join(LEAD), LEAD),  # nothing after the marker
+])
+async def test_bad_say_text_stays_on_the_reply(talks, engine, speech_bytes, fake_claude, after, text, parts):
+    rp_id, ev = await said_with(talks, fake_claude, speech_bytes, [*SAY_PIECES[:3], after])
+    lines = engine.load(rp_id).lines
+    assert [l.kind for l in lines] == ["reply", "turn", "reply"]
+    assert lines[2].text == text and [p.text for p in lines[2].parts] == parts
+    assert "say" not in next(e for e in ev if e["type"] == "reply")
+
+
+def test_messages_put_the_say_sentence_after_the_marker():
+    rp = _talk(("ryan", "reply", "Hi!"), ("user", "ask", "소풍 갔어요"), ("ryan", "reply", " ".join(LEAD)),
+               ("user", "say", SAY), ("user", "turn", SAY))
+    assert [m["content"] for m in messages(rp)] == [TALK_START, "Hi!", TALK_KOREAN + "소풍 갔어요",
+                                                    " ".join(LEAD) + "\n>> " + SAY, SAY]
+
+
+def test_messages_keep_the_say_sentence_after_a_cut():
+    rp = _talk(("ryan", "reply", "Hi!"), ("user", "turn", "Picnic."), ("ryan", "reply", " ".join(LEAD)),
+               ("user", "say", SAY), ("user", "turn", SAY))
+    rp.lines[2] = rp.lines[2].model_copy(update={"parts": [Said(text=s, audio="a" * 64) for s in LEAD],
+                                                 "heard_upto": 1})
+    assert messages(rp)[3]["content"] == LEAD[0] + " " + TALK_CUT + "\n>> " + SAY
+
+
+@pytest.mark.parametrize("heard", [2, 3])
+async def test_cut_count_ignores_the_say_line(talks, engine, speech_bytes, fake_claude, fake_voice, heard):
+    # the count is of the reply's own sentences (spec 2): all of them heard is no cut, whatever of the sentence to say
+    rp_id, _ = await said_with(talks, fake_claude, speech_bytes)
+    fake_claude.talk_pieces = ["Nice!"]
+    await run(talks, rp_id, speech_bytes, heard=heard)
+    assert engine.load(rp_id).lines[2].heard_upto is None
+    assert fake_voice.demoted == [] and talks.finishing == {}
+
+
+async def test_cut_before_the_say_sentence_marks_the_reply(talks, engine, speech_bytes, fake_claude, fake_voice):
+    rp_id, _ = await said_with(talks, fake_claude, speech_bytes)
+    fake_claude.talk_pieces = ["Nice!"]
+    await run(talks, rp_id, speech_bytes, heard=1)
+    lines = engine.load(rp_id).lines
+    assert lines[2].heard_upto == 1
+    # the rest of the reply and the sentence to say wait behind the new reply's sounds
+    assert fake_voice.demoted == [lines[2].parts[1].audio, lines[3].audio]
+    assert fake_claude.talk_calls[1][3] == {"role": "assistant", "content": LEAD[0] + " " + TALK_CUT + "\n>> " + SAY}
+
+
+async def test_drop_drops_the_say_line_too(talks, engine, speech_bytes, fake_claude, fake_voice):
+    rp_id, _ = await said_with(talks, fake_claude, speech_bytes)
+    await talks.drop(rp_id, 1)
+    assert _dropped(engine, rp_id) == [False, True, True, True]
+    assert fake_voice.key("ryan", "english", SAY) in fake_voice.demoted  # its sound may still be being made
+
+
+async def test_say_line_is_not_a_reason_for_not_last(talks, engine, speech_bytes, fake_claude):
+    from je_server.talk import CannotDrop
+    rp_id, _ = await said_with(talks, fake_claude, speech_bytes)
+    await run(talks, rp_id, speech_bytes)  # my next turn at 4, Ryan's reply at 5 and its sentence at 6
+    with pytest.raises(CannotDrop) as e:
+        await talks.drop(rp_id, 1)
+    assert e.value.code == "not_last"
+    await talks.drop(rp_id, 4)
+    assert _dropped(engine, rp_id) == [False, False, False, False, True, True, True]
+
+
+async def test_drop_before_the_reply_is_saved_demotes_the_sounds_as_voiced(talks, engine, speech_bytes,
+                                                                            fake_claude, fake_voice):
+    # the voice cut at the marker, so the sentences to put behind are cut there too (not "…like this: I had…")
+    rp = await talks.create()
+    fake_claude.talk_pieces = list(SAY_PIECES)
+    gate = _held_sound(fake_voice, LEAD[0])
+    fake_claude.talk_gate = asyncio.Event()
+    turn = asyncio.create_task(run(talks, rp.id, speech_bytes))
+    await until(lambda: fake_claude.talk_calls)
+    lock = engine.lock(rp.id)
+    await lock.acquire()
+    try:
+        dropping = asyncio.create_task(talks.drop(rp.id, 1))
+        await asyncio.sleep(0.01)
+        fake_claude.talk_gate.set()
+        await asyncio.sleep(0.01)
+    finally:
+        lock.release()
+    await dropping
+    try:
+        await asyncio.wait_for(turn, 2)
+    finally:
+        gate.set()
+    assert _dropped(engine, rp.id) == [False, True]
+    assert {fake_voice.key("ryan", "english", s) for s in [*LEAD, SAY]} <= set(fake_voice.demoted)
+
+
+async def test_end_puts_the_say_sentence_behind_the_fixes_too(talks, engine, speech_bytes, fake_claude, fake_voice):
+    rp_id, _ = await said_with(talks, fake_claude, speech_bytes)
+    await talks.end(rp_id)
+    lines = engine.load(rp_id).lines
+    assert fake_voice.demoted == [p.audio for p in lines[2].parts] + [lines[3].audio]
+
+
+def test_fix_input_does_not_take_a_say_line_for_my_turn():
+    from je_server.talk import fix_input
+    rp = _talk(("ryan", "reply", "Hi!"), ("user", "ask", "소풍 갔어요"), ("ryan", "reply", " ".join(LEAD)),
+               ("user", "say", SAY), ("user", "turn", "I go picnic."))
+    conversation, turns, helped = fix_input(rp)
+    assert [c["말한 사람"] for c in conversation] == ["라이언", "라이언", "학습자"]
+    assert turns == {4: "I go picnic."} and helped == {}
+
+
+async def test_turn_log_says_whether_ryan_gave_a_sentence(talks, speech_bytes, fake_claude, caplog):
+    caplog.set_level(logging.INFO, logger="je_server")
+    rp_id, _ = await said_with(talks, fake_claude, speech_bytes)
+    fake_claude.talk_pieces = ["Nice!"]
+    await run(talks, rp_id, speech_bytes)
+    assert re.search(rf"talk {rp_id}/1 .* say=True ", caplog.text)
+    assert re.search(rf"talk {rp_id}/4 .* say=False ", caplog.text)
+    assert not [s for s in [*LEAD, SAY] if s in caplog.text]
+
+
+def _said_near(rp, idx: int, given: str, by: str = "ryan", issues=()):
+    _helped(rp, idx, given, issues)
+    rp.lines[idx] = rp.lines[idx].model_copy(update={"given_by": by})
+
+
+def test_end_sends_ryan_helped_turns_with_who_gave():
+    from je_server.models import Issue
+    from je_server.talk import fix_input, helped_input
+
+    sentence = "My father went to the market."
+    rp = _talk(("ryan", "reply", "Where did he go?"), ("user", "say", sentence),
+               ("user", "turn", "My father want to the market."))
+    _said_near(rp, 2, sentence, "ryan", [Issue(target="went", heard="want")])
+    _, turns, helped = fix_input(rp)
+    assert turns == {} and helped[2].by == "라이언"
+    assert helped_input(helped)[0]["알려 준 사람"] == "라이언"
+    sohee = _talk(("ryan", "reply", "Hi!"), ("user", "turn", "I want to the park."))
+    _helped(sohee, 1, "I went to the park.", [Issue(target="went", heard="want")])
+    assert helped_input(fix_input(sohee)[2])[0]["알려 준 사람"] == "소희"
+
+
+def _sentence_talk(next_turn: str, near: bool):
+    sentence = "My father went to the market."
+    rp = _talk(("ryan", "reply", "Hi!"), ("user", "turn", "He go market."), ("ryan", "reply", "Where did he go?"),
+               ("user", "say", sentence), ("user", "turn", next_turn))
+    if near:
+        _said_near(rp, 4, sentence)
+    return rp
+
+
+def test_turn_that_got_a_sentence_is_not_picked_again():
+    from je_server.talk import fix_input
+
+    conversation, turns, _ = fix_input(_sentence_talk("My father went to market.", True))
+    assert 1 not in turns
+    assert [c["차례"] for c in conversation if c.get("문장을 받은 차례") is True] == [1]
+    assert [c["차례"] for c in conversation] == [0, 1, 2, 4]  # the say line itself is not in the talk Claude reads
+
+
+def test_turn_that_got_a_sentence_but_was_not_said_stays():
+    from je_server.talk import fix_input
+
+    conversation, turns, _ = fix_input(_sentence_talk("I like pizza a lot.", False))
+    assert turns[1] == "He go market." and turns[4] == "I like pizza a lot."
+    assert not any("문장을 받은 차례" in c for c in conversation)
+    assert fix_input(_talk(("ryan", "reply", "Hi!"), ("user", "turn", "He go market.")))[1] == {1: "He go market."}
+
+
+async def test_hint_on_a_reply_with_a_say_line_is_refused(talks, engine, fake_claude):
+    from je_server.talk import NoHint
+
+    rp = _talk(("ryan", "reply", "Where did he go?"), ("user", "say", "My father went to the market."))
+    engine.store.save(rp)
+    with pytest.raises(NoHint):
+        await talks.hint(rp.id, 0)
+    assert fake_claude.hint_calls == []
+    engine.store.save(_gone(rp, 1))  # a dropped sentence leaves Sohee chance as it was
+    assert await talks.hint(rp.id, 0) == fake_claude.hint_value

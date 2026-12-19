@@ -615,3 +615,44 @@ def test_context_skips_dropped_lines():
     # the line at 5 is shown with the nearest lines not dropped: before it Ryan's opener's help line (2), not the dropped 4
     assert Engine.context(rp, 5) == f"장소: {rp.frame.place_ko}. ryan: {rp.lines[2].text} / ryan: {rp.lines[6].text}"
     assert Engine.context(rp, 1) == f"장소: {rp.frame.place_ko}. ryan: {rp.lines[0].text} / ryan: {rp.lines[2].text}"
+
+
+def _talk_with_say_after_reply_4():
+    """The talk example with Ryan's `say` sentence kept right after his reply at 4 (spec talk-say-it 2): the lines
+    after it move down one."""
+    from fakes import talk_example
+    from je_server.models import ScriptLine
+
+    rp = talk_example()
+    say = ScriptLine(idx=5, speaker="user", text="Which park do you like best?", kind="say")
+    rest = []
+    for l in rp.lines[5:]:
+        upd = {"idx": l.idx + 1}
+        if l.fix is not None:
+            upd["fix"] = l.fix.model_copy(update={"of": l.fix.of + 1})
+        rest.append(l.model_copy(update=upd))
+    rp.lines = rp.lines[:5] + [say] + rest
+    return rp
+
+
+def test_context_skips_say_lines_as_neighbours():
+    from je_server.engine import Engine
+
+    rp = _talk_with_say_after_reply_4()
+    place = f"장소: {rp.frame.place_ko}. "
+    # my next turn (6): before it is Ryan's reply (4), not the say sentence (5); Ryan's reply (4) has my turn after it
+    assert Engine.context(rp, 6) == place + f"ryan: {rp.lines[4].text} / ryan: {rp.lines[7].text}"
+    assert Engine.context(rp, 4) == place + f"user: {rp.lines[3].text} / user: {rp.lines[6].text}"
+    # the say line itself keeps Ryan's reply as before
+    assert Engine.context(rp, 5) == place + f"ryan: {rp.lines[4].text} / user: {rp.lines[6].text}"
+
+
+async def test_interpreting_skips_say_lines_as_neighbours(engine, fake_claude):
+    rp = _talk_with_say_after_reply_4()
+    engine.store.save(rp)
+    await engine.ko(rp.id, 6)
+    assert fake_claude.interpret_calls[-1]["before"] == ("ryan", rp.lines[4].text)
+    await engine.ko(rp.id, 4)
+    assert fake_claude.interpret_calls[-1]["after"] == ("user", rp.lines[6].text)
+    await engine.ko(rp.id, 5)
+    assert fake_claude.interpret_calls[-1]["before"] == ("ryan", rp.lines[4].text)

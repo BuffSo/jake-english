@@ -9,14 +9,14 @@
 // the turn as the mic does (Ryan's later sentences must not play while the fixes are made), and shows the fixes.
 // 「영어 차례가 없으면 첫 화면」: with no English turn there is nothing to review, so the screen decides by
 // `englishTurns` and goes back instead of asking the Mac for fixes.
-import type { Roleplay, Said, ScriptLine, TalkEnd, TalkEvent, TryRef } from "../api/types";
+import type { Roleplay, Said, SayLine, ScriptLine, TalkEnd, TalkEvent, TryRef } from "../api/types";
 import type { ErrorCode } from "../api/client";
 import { MIC_FAILED, NO_SPEECH, messageFor } from "./state";
 
 export type TalkPhase = "opening" | "ryan" | "ready" | "recording" | "waiting" | "replying" | "ending" | "fixes" | "error";
 
 export type TalkBubble =
-  | { kind: "ryan"; idx: number; text: string; parts: Said[]; heard: number | null }
+  | { kind: "ryan"; idx: number; text: string; parts: Said[]; heard: number | null; say: SayLine | null }
   | { kind: "help"; idx: number; text: string; audio: string | null }
   | { kind: "me"; idx: number; text: string; rec: TryRef; korean: boolean };
 
@@ -128,6 +128,26 @@ export function cutOf(s: TalkState): number | null {
   return last && last.kind === "ryan" ? last.heard : null;
 }
 
+// the sentence Ryan gave on his last bubble, to say; null when there is none
+export function sayOf(s: TalkState): SayLine | null {
+  const last = s.bubbles[s.bubbles.length - 1];
+  return last && last.kind === "ryan" ? last.say : null;
+}
+
+// 「🔊 다시 듣기」 on Ryan's bubble: his reply whole (a cut-off one too, spec 2), then the sentence he gave to say (spec
+// talk-say-it 2). Played under the bubble's own tag, so the cut count (`heardCount`) never sees them.
+export function replaySounds(b: { parts: Said[]; say: SayLine | null }): string[] {
+  return [...b.parts, ...(b.say?.parts ?? [])].map((p) => p.audio);
+}
+
+// The words over 🎤 (spec 2, record-feedback 3): my first turn says to tap it first; a turn with Ryan's sentence to
+// say asks to say it (spec talk-say-it 3). None while I cannot speak.
+export function micHint(s: TalkState): string | null {
+  if (!canSpeak(s)) return null;
+  if (sayOf(s)) return "🎤를 누르고 말해 보세요";
+  return s.micUsed ? null : "🎤를 누르고 말하세요";
+}
+
 export function lineSounds(line: Pick<ScriptLine, "parts" | "audio">): string[] {
   if (line.parts) return line.parts.map((p) => p.audio);
   return line.audio ? [line.audio] : [];
@@ -155,7 +175,7 @@ export function talkReduce(s: TalkState, a: TalkAction): TalkState {
   switch (a.type) {
     case "opened": {
       const line = a.roleplay.lines[0];
-      const bubble: TalkBubble = { kind: "ryan", idx: line.idx, text: line.text, parts: line.parts ?? [], heard: null };
+      const bubble: TalkBubble = { kind: "ryan", idx: line.idx, text: line.text, parts: line.parts ?? [], heard: null, say: null };
       return { ...s, phase: "ryan", roleplay: a.roleplay, bubbles: [bubble], done: true, message: null, errorFrom: null };
     }
     case "openFailed":
@@ -219,7 +239,15 @@ export function talkReduce(s: TalkState, a: TalkAction): TalkState {
           const bubble: TalkBubble =
             e.kind === "help"
               ? { kind: "help", idx: e.idx, text: joined(e.parts), audio: e.parts[0]?.audio ?? null }
-              : { kind: "ryan", idx: e.idx, text: s.pending.trim() || joined(e.parts), parts: e.parts, heard: null };
+              : {
+                  kind: "ryan",
+                  idx: e.idx,
+                  // `pending` also holds the say sentence, so with one the text is Ryan's lead only
+                  text: e.say ? joined(e.parts) : s.pending.trim() || joined(e.parts),
+                  parts: e.parts,
+                  heard: null,
+                  say: e.say ?? null,
+                };
           return { ...s, phase: "ryan", bubbles: [...s.bubbles, bubble], pending: "" };
         }
         case "done":

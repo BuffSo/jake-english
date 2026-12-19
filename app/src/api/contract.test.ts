@@ -95,6 +95,12 @@ test("talk events example types are known", () => {
   const events = new NdjsonSplitter().push(text) as { type: string }[];
   expect(events.length).toBeGreaterThan(3);
   for (const e of events) expect(TALK_EVENT_TYPES).toContain(e.type);
+  // a reply with Ryan's say-it sentence carries `say` on top of the usual keys
+  const replies = events.filter((e) => e.type === "reply") as unknown as { say?: Record<string, unknown> }[];
+  const withSay = replies.find((e) => e.say);
+  expect(withSay).toBeDefined();
+  expect(sorted(Object.keys(withSay!.say!))).toEqual(["idx", "parts", "text"]);
+  for (const e of replies.filter((e) => !e.say)) expect(sorted(Object.keys(e))).toEqual(["idx", "kind", "parts", "type"]);
 });
 
 test("talk end example has the keys the review screen reads", () => {

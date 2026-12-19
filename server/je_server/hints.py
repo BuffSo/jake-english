@@ -8,6 +8,7 @@ import re
 from typing import Any
 
 from .models import Hint, Roleplay, ScriptLine
+from .prompts import TALK_SAY
 
 HANGUL = re.compile(r"[가-힣]")
 STARTERS = (2, 3)  # how many openers; more are cut to the first three
@@ -97,19 +98,27 @@ def _heard(line: ScriptLine) -> str:
 
 def conversation(rp: Roleplay, upto: int) -> list[dict]:
     """What Claude is given for a hint on line `upto`: the talk up to it as text only, Ryan's replies and my turns
-    (a Korean turn as it was heard). Dropped lines (a turn said again and Ryan's reply to it, spec talk-resay 3), old
-    records' `help` lines, the fixes and a reply cut before a word are left out. Never the recordings (ADR-0004)."""
+    (a Korean turn as it was heard). A sentence Ryan gave me to say (my `say` line) ends his reply after `TALK_SAY`,
+    as `talk.messages` gives it back to him (spec talk-say-it 2). Dropped lines (a turn said again and Ryan's reply to
+    it, spec talk-resay 3), old records' `help` lines, the fixes and a reply cut before a word are left out. Never the
+    recordings (ADR-0004)."""
     out: list[dict] = []
     for line in rp.lines[: upto + 1]:
         if line.dropped:
             continue
         if line.kind == "reply" and line.speaker == "ryan":
             who, said = "라이언", _heard(line)
+        elif line.kind == "say":
+            who, said = "라이언", f"{TALK_SAY} {line.text}"
         elif line.kind in ("turn", "ask"):
             who, said = "학습자", line.text
         else:
             continue
-        if said:
+        if not said:
+            continue
+        if line.kind == "say" and out and out[-1]["말한 사람"] == who:  # right after his reply
+            out[-1]["말"] += "\n" + said
+        else:
             out.append({"말한 사람": who, "말": said})
     return out
 

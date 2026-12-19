@@ -104,7 +104,27 @@ adb는 안드로이드 SDK의 `platform-tools/adb`다(SDK 기본 위치는 `~/Li
 - **녹음 뒤에만 보이는 화면을 마이크 없이 보기 (2026-11-08 heard-line):**
   - 증상: 방금 녹음한 내 말 줄(평가 자리의 들린 말)을 보려고 에뮬레이터 마이크를 켜고 학습자 목소리 녹음을 `afplay -v 4`로 틀었다. 들린 말에는 튼 녹음이 아니라 맥 둘레의 다른 말소리만 받아써졌다. 맥 소리가 마이크에 닿지 않은 까닭은 확인하지 않았다.
   - 고친 것: 마이크를 바로 끄고(`hostmicoff`), 그 녹음이 든 시험 복사본과 화면 덤프를 지웠다. 받아쓴 글은 어디에도 옮기지 않았다. 마이크로 다시 하지 않고, 지어낸 글을 그 자리에 넣는 임시 코드로 APK를 빌드해 모양과 누르기만 봤다. 빌드가 끝나면 바로 `git checkout -- <파일>`로 되돌리고 `git status`가 깨끗한지 본 뒤 깔았다. 시험이 끝나면 깨끗한 코드로 다시 빌드해 깔아, 임시 코드가 든 앱을 남기지 않는다.
-  - 같은 실수를 막는 방법: 녹음 뒤의 화면 모양과 누르기만 볼 때는 마이크보다 임시 빌드를 먼저 쓴다. 녹음 흐름 자체를 봐야 할 때만 마이크를 쓰고, 첫 녹음의 들린 말이 튼 문장인지부터 본다. 아니면 거기서 멈춘다.
+  - 같은 실수를 막는 방법: 녹음 뒤의 화면은 마이크로 보지 않는다. 2026-12-19 talk-say-it에서 이 줄을 읽기 전에 마이크부터 켰다가 또 소음만 받아써졌다(「잘 안 들렸어요」). 실제 모델의 답까지 봐야 하면 아래 「받아쓰기를 갈아 끼운 시험 서버」를, 모양과 누르기만 보면 임시 빌드를 쓴다. 녹음 흐름 자체를 봐야 할 때만 마이크를 쓰고, 첫 녹음의 들린 말이 튼 문장인지부터 본다. 아니면 거기서 멈춘다.
+  - 받아쓰기를 갈아 끼운 시험 서버 (2026-12-19 talk-say-it): 앱은 고치지 않는다. 시험 서버(8791, 데이터 사본)를 띄우는 작은 파일이 서버의 받아쓰기(`talk.Talks._hear`)를 바꿔 끼워, 파일에 적어 둔 글을 한 줄씩 돌려주게 한다. 그러면 에뮬레이터 마이크가 조용해도 라이언의 실제 모델 답, 말풍선 아래 칸, 대화 끝 고쳐 주기까지 그대로 돈다. 이 파일은 저장소 밖 scratchpad에 두고, 원래 서버(8787)에는 쓰지 않는다. 받아쓰기의 인자와 돌려주는 값은 바뀔 수 있으니 쓰기 전에 `server/je_server/talk.py`의 `_hear`를 본다. 2026-12-19의 꼴(돌려주는 값: 글, 한국어인지, 한국어일 확률, `None`):
+
+    ```python
+    import runpy, sys
+    from pathlib import Path
+    sys.path.insert(0, "<worktree>/server")
+    from je_server import talk
+    Q = Path(__file__).with_name("queue.txt")  # 줄마다 E|영어 글 또는 K|한국어 글
+
+    async def scripted_hear(self, rp_id, idx, n, rec):
+        first, *rest = [l for l in Q.read_text(encoding="utf-8").splitlines() if l.strip()]
+        Q.write_text("".join(r + "\n" for r in rest), encoding="utf-8")
+        kind, text = first.split("|", 1)
+        return text, kind == "K", 0.99 if kind == "K" else 0.01, None
+
+    talk.Talks._hear = scripted_hear
+    runpy.run_module("je_server", run_name="__main__")
+    ```
+
+    `server/`에서 `JE_HOST=127.0.0.1 JE_PORT=8791 JE_WHISPER_PORT=8792 JE_DATA_DIR=<데이터 사본> uv run python <이 파일>`로 띄우고, 앱은 `EXPO_PUBLIC_SERVER_URL`을 에뮬레이터가 맥을 부르는 특수 주소(안드로이드 에뮬레이터 문서의 호스트 주소)의 8791로 바꿔 빌드한다. 누를 때마다 큐 한 줄이 쓰이니, 차례마다 큐를 채운 뒤 🎤를 누른다.
 - **깐 뒤 곧바로 띄우면 앱이 두 번 떠 소리가 겹친다 (2026-11-08 noisy-room).**
   - 증상: 사용자가 「라이언 목소리가 에코 되어 나온다」고 했다. 폰 기록(`adb logcat`의 `APM_AudioPolicyManager` startOutput/stopOutput)을 보니, 첫 화면 인사 두 줄이 서로 다른 재생 세션에서 0.6초 차이로 두 번씩 났다.
   - 원인: 앱이 앞에 떠 있을 때 `adb install -r`로 깔면, 삼성 폰이 업데이트 뒤 앱을 저절로 다시 띄운다(systemui `PackageUpdateActivity`, 기록에 `CorePackageUpdate`). 그 사이 `monkey`로 또 띄우자 앱 화면이 두 번 그려졌다. 먼저 뜬 화면은 닫혔지만, 그 화면의 소리 대기열이 넣어 둔 인사를 끝까지 틀었다. 앱 쪽 정리는 할 일 `20261108_42_todo_sound_queue_after_remount.md`.

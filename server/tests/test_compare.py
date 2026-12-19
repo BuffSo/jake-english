@@ -400,3 +400,12 @@ def test_a_name_in_hangul_beside_a_dropped_word_is_a_try():
     # so it is a try at the line, and the span is pointed out as before
     assert not korean_said("Get off at Hongdae.", "Get off 홍대")
     assert [(d.target, d.heard) for d in compare("Get off at Hongdae.", "Get off 홍대").diffs] == [("at hongdae", "홍대")]
+
+
+def test_say_keep_is_a_close_sound_or_one_word_not_heard():
+    from je_server.compare import say_keep
+    assert say_keep(Issue(target="went", heard="want"))  # sounds close
+    assert say_keep(Issue(target="the", heard=""))  # one word left out
+    assert not say_keep(Issue(target="my father", heard=""))  # two left out
+    assert not say_keep(Issue(target="father", heard="dad"))  # swapped for a far word
+    assert not say_keep(Issue(target="", heard="and"))  # added

@@ -137,9 +137,10 @@ class Engine:
             near = [before] if before is not None else []
         else:
             # the nearest lines not dropped (a talk's turn said again, spec talk-resay 3); read directly, `talk`
-            # imports this module
-            prev = next((l for l in reversed(rp.lines[:idx]) if not l.dropped), None)
-            nxt = next((l for l in rp.lines[idx + 1:] if not l.dropped), None)
+            # imports this module. Nor my `say` line: it goes with Ryan's reply before it (spec talk-say-it 2), so it is
+            # not the neighbour of the lines around that pair (its own context still has the reply before it)
+            prev = next((l for l in reversed(rp.lines[:idx]) if not l.dropped and l.kind != "say"), None)
+            nxt = next((l for l in rp.lines[idx + 1:] if not l.dropped and l.kind != "say"), None)
             near = [l for l in (prev, nxt) if l is not None]
         return f"장소: {rp.frame.place_ko}. " + " / ".join(f"{l.speaker}: {l.text}" for l in near)
 
@@ -427,9 +428,10 @@ class Engine:
             # the lines around it as the conversation went: in a record from before 2026-11-07, Ryan's in-role reply
             # answers what the learner actually said (spec 3)
             went = self.history(rp, len(rp.lines))
-            # not the lines dropped in a talk (spec talk-resay 3)
-            b = next((i for i in range(idx - 1, -1, -1) if not rp.lines[i].dropped), None)
-            a = next((i for i in range(idx + 1, len(went)) if not rp.lines[i].dropped), None)
+            # not the lines dropped in a talk (spec talk-resay 3), nor my `say` line (spec talk-say-it 2)
+            b = next((i for i in range(idx - 1, -1, -1) if not rp.lines[i].dropped and rp.lines[i].kind != "say"), None)
+            a = next((i for i in range(idx + 1, len(went)) if not rp.lines[i].dropped and rp.lines[i].kind != "say"),
+                     None)
             before = went[b] if b is not None else None
             after = went[a] if a is not None else None
         # a free talk's lines all in one speech level (spec talk-polish 2); a roleplay's roles pick theirs

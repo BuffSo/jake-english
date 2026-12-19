@@ -8,9 +8,9 @@ A pronunciation guess is kept only when the two words' dictionary sounds differ 
 is on the sound list; the list's explanation is then added word for word (speaking-practice spec 「소리 설명 목록」),
 never Claude's own.
 
-My turns said from the full sentence of Sohee chance (`Helped`, spec 7 「고르는 차례」, 9) come after my own: Claude
-does not look at their grammar, only words the Mac's points against that sentence. The fixed sentence is Sohee's,
-and each point's sound explanation is the Mac's.
+My turns said from a full sentence given to me (`Helped`: Sohee chance's, spec 7 「고르는 차례」, 9, or Ryan's `say`
+sentence, `given_by`) come after my own: Claude does not look at their grammar, only words the Mac's points against
+that sentence. The fixed sentence is the given one, Sohee's or Ryan's, and each point's sound explanation is the Mac's.
 """
 from __future__ import annotations
 
@@ -36,11 +36,12 @@ class Found:
 
 @dataclass(frozen=True)
 class Helped:
-    """My English turn said from Sohee's full sentence: the sentence, what was heard and the Mac's points."""
+    """My English turn said from a full sentence Sohee or Ryan gave me: the sentence, what was heard and the Mac's points."""
 
     given: str
     heard: str
     issues: list[Issue]
+    by: str = "소희"  # who gave the sentence: 소희 or 라이언 (Claude words it in the explanation)
 
 
 def _guess(sound: object, said: str) -> str | None:
@@ -92,7 +93,8 @@ def _helped(items: list[dict], helped: dict[int, Helped]) -> list[Found]:
 
 def check(items: list[dict], turns: dict[int, str], helped: dict[int, Helped] | None = None) -> list[Found]:
     """Keep the items that hold up. `turns` is my English turns: line number to what was heard. `helped` is my turns
-    said from Sohee's full sentence, kept out of `turns` (`talk.fix_input`): they come after my own, in turn order."""
+    said from a full sentence Sohee or Ryan gave me, kept out of `turns` (`talk.fix_input`): they come after my
+    own, in turn order."""
     seen: set[int] = set()
     kept: list[Found] = []
     for it in items:

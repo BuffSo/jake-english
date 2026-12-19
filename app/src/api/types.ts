@@ -6,8 +6,9 @@ export type Word = { syl: Syllable[]; emph: boolean; link: boolean };
 export type ThreeLine = { words: Word[]; reading: string };
 export type Speaker = "ryan" | "user";
 // reply: Ryan's English line; turn / ask / help / fix are free talk only: my English turn, my Korean turn, Ryan's
-// fixed English line after it (asking for English), the corrected sentence
-export type LineKind = "script" | "reply" | "turn" | "ask" | "help" | "fix";
+// fixed English line after it (asking for English), the corrected sentence; say: the sentence Ryan gave to say
+// (spec talk-say-it), right after his reply
+export type LineKind = "script" | "reply" | "turn" | "ask" | "help" | "fix" | "say";
 export type Fix = { of: number; said: string; why_ko: string; why_audio: string | null };
 export type ScriptLine = {
   idx: number;
@@ -28,6 +29,8 @@ export type ScriptLine = {
   hint?: unknown;
   // a turn I took back with 「다시 말하기」 (spec talk-resay 3); the key is absent on other lines. Never shown or played.
   dropped?: boolean;
+  // who gave the sentence of a turn: Ryan's say-it sentence, or Sohee's chance (the key is absent for Sohee)
+  given_by?: "sohee" | "ryan";
 };
 export type Frame = { title_ko: string; user_role_ko: string; ryan_role_ko: string; place_ko: string; goal_ko: string };
 export type Issue = { target: string; heard: string; sound: [string, string] | null; explain: string };
@@ -64,6 +67,8 @@ export type Roleplay = {
   kind: "roleplay" | "talk";
 };
 export type Said = { text: string; audio: string };
+// the sentence Ryan gave to say at the end of a reply (spec talk-say-it); `parts` is its sound
+export type SayLine = { idx: number; text: string; parts: Said[] };
 // thinking-face picture paths per person, cross-faded while the app waits (/home `images.thinking`)
 export type Thinking = { jake: string[]; ryan: string[]; sohee?: string[] };
 // Sohee chance (spec free-talk-design): Korean meaning + sentence starters, then the full sentence on request
@@ -140,7 +145,7 @@ export type AttemptEvent =
 export type TalkEvent =
   | { type: "heard"; text: string; n: number; idx: number; korean: boolean }
   | { type: "text"; delta: string }
-  | { type: "reply"; idx: number; kind: "reply" | "help"; parts: Said[] }
+  | { type: "reply"; idx: number; kind: "reply" | "help"; parts: Said[]; say?: SayLine }
   | { type: "audio"; key: string }
   | { type: "error"; code: string; say: Said | null }
   | { type: "done"; idx: number };
@@ -175,8 +180,8 @@ export const HEARD_TRY_KEYS = ["idx", "heard", "n"] as const;
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 export const KEYS_MATCH: [
   Same<keyof Roleplay, (typeof ROLEPLAY_KEYS)[number]>,
-  // `dropped` is only on a dropped line (spec talk-resay 3), so it is not in the contract's key list
-  Same<keyof Omit<ScriptLine, "dropped">, (typeof LINE_KEYS)[number]>,
+  // `dropped` is only on a dropped line (spec talk-resay 3) and `given_by` only on a turn given by Ryan, so they are not in the contract's key list
+  Same<keyof Omit<ScriptLine, "dropped" | "given_by">, (typeof LINE_KEYS)[number]>,
   Same<keyof Syllable, (typeof SYLLABLE_KEYS)[number]>,
   Same<AttemptEvent["type"], (typeof EVENT_TYPES)[number]>,
   Same<keyof Summary, (typeof SUMMARY_KEYS)[number]>,

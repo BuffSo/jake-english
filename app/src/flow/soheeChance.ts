@@ -47,8 +47,15 @@ export function lastReply(s: TalkState): number | null {
   return null;
 }
 
-// the line 「소희 찬스」 is for: Ryan's latest reply, once he has said it and while my turn waits
-export const chanceTarget = (s: TalkState): number | null => (mayListenTalk(s) ? lastReply(s) : null);
+// the line 「소희 찬스」 is for: Ryan's latest reply, once he has said it and while my turn waits. None when he gave a
+// sentence to say: Sohee would give another (spec talk-say-it). The sentence is looked up on that reply itself: after a
+// failed turn my bubble is the last one, but the target is still Ryan's reply before it.
+export function chanceTarget(s: TalkState): number | null {
+  if (!mayListenTalk(s)) return null;
+  const idx = lastReply(s);
+  const reply = s.bubbles.find((b) => b.kind === "ryan" && b.idx === idx);
+  return idx !== null && !(reply && reply.kind === "ryan" && reply.say) ? idx : null;
+}
 
 // the big button: a target with no chance on it yet, or a failed one
 export function canAskHint(s: TalkState, c: Chances): boolean {

@@ -150,6 +150,25 @@ def test_conversation_leaves_out_fixes_and_a_reply_cut_before_a_word():
                                                            "Great!"]
 
 
+def test_conversation_puts_ryans_say_sentence_after_his_reply():
+    # as Claude is given it for Ryan's next reply (`talk.messages`), so the hint knows what Ryan asked me to say
+    rp = _talk(
+        _line("ryan", "reply", "Hi! What did you do today?"),
+        _line("user", "ask", "소풍 갔어요"),
+        _line("ryan", "reply", "Oh, a picnic! You can say it like this:"),
+        _line("user", "say", "I had a picnic in the park."),
+        _line("user", "turn", "I had a picnic in the park."),
+        _line("ryan", "reply", "Fun! Who did you go with?"),
+    )
+    assert hints.conversation(rp, 5) == [
+        {"말한 사람": "라이언", "말": "Hi! What did you do today?"},
+        {"말한 사람": "학습자", "말": "소풍 갔어요"},
+        {"말한 사람": "라이언", "말": "Oh, a picnic! You can say it like this:\n>> I had a picnic in the park."},
+        {"말한 사람": "학습자", "말": "I had a picnic in the park."},
+        {"말한 사람": "라이언", "말": "Fun! Who did you go with?"},
+    ]
+
+
 def test_hide_unshown_drops_the_full_sentence_until_it_is_shown():
     unshown = {"meaning_ko": MEANING, "starters": STARTERS, "full": FULL, "audio": None, "full_shown": False,
                "full_three": None}
