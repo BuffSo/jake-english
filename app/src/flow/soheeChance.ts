@@ -9,7 +9,7 @@
 // in the next turn).
 import type { Hint, HintFull } from "../api/types";
 import { createGate } from "./gate";
-import { mayListenTalk, type TalkState } from "./talk";
+import { mayListenTalk, sayOf, type TalkState } from "./talk";
 
 export type Chance =
   | { idx: number; step: "thinking" }
@@ -47,8 +47,9 @@ export function lastReply(s: TalkState): number | null {
   return null;
 }
 
-// the line 「소희 찬스」 is for: Ryan's latest reply, once he has said it and while my turn waits
-export const chanceTarget = (s: TalkState): number | null => (mayListenTalk(s) ? lastReply(s) : null);
+// the line 「소희 찬스」 is for: Ryan's latest reply, once he has said it and while my turn waits. None when he gave a
+// sentence to say: Sohee would give another (spec talk-say-it)
+export const chanceTarget = (s: TalkState): number | null => (mayListenTalk(s) && !sayOf(s) ? lastReply(s) : null);
 
 // the big button: a target with no chance on it yet, or a failed one
 export function canAskHint(s: TalkState, c: Chances): boolean {

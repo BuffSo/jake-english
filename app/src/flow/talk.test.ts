@@ -13,6 +13,7 @@ import {
   mayListenTalk,
   redoTarget,
   ryanSpeaking,
+  sayOf,
   talkErrorText,
   talkMessageIsError,
   replaysSituation,
@@ -55,7 +56,7 @@ test("opening shows Ryan's question and his turn ends when it is played", () => 
   expect(talkInitial.turn).toBe(0);
   const s = opened();
   expect(s.phase).toBe("ryan");
-  expect(s.bubbles).toEqual([{ kind: "ryan", idx: 0, text: first.text, parts, heard: null }]);
+  expect(s.bubbles).toEqual([{ kind: "ryan", idx: 0, text: first.text, parts, heard: null, say: null }]);
   expect(s.done).toBe(true);
   expect(talkReduce(s, { type: "ryanDone" }).phase).toBe("ready");
 });
@@ -135,7 +136,7 @@ test("Ryan's text streams then becomes his line", () => {
   s = talkReduce(s, ev(s, replyE));
   expect(s.phase).toBe("ryan");
   expect(s.pending).toBe("");
-  expect(s.bubbles[2]).toEqual({ kind: "ryan", idx: 2, text: "Nice! Is it a big park?", parts: replyParts, heard: null });
+  expect(s.bubbles[2]).toEqual({ kind: "ryan", idx: 2, text: "Nice! Is it a big park?", parts: replyParts, heard: null, say: null });
 });
 
 test("done hands back my turn when the sounds end", () => {
@@ -471,4 +472,25 @@ test("savedBefore skips dropped lines", () => {
   fix.lines[1] = { ...fix.lines[1], dropped: true };
   fix.lines[2] = { ...fix.lines[2], dropped: true };
   expect(savedBefore(fix, fix.lines[4])?.idx).toBe(0);
+});
+
+// Ryan's say-it sentence (spec talk-say-it): the bubble's text is his lead only, though `pending` holds the sentence too
+const sayLine = { idx: 3, text: "I had a picnic.", parts: [{ text: "I had a picnic.", audio: key("d") }] };
+const sayE: TalkEvent = { type: "reply", idx: 2, kind: "reply", parts: replyParts, say: sayLine };
+
+test("a reply with a say sentence keeps it on the bubble and builds the text from the lead only", () => {
+  const s0 = run(ready(), { type: "recordStart", heard: null }, { type: "recordStop" });
+  let s = run(s0, ev(s0, heardE), ev(s0, { type: "text", delta: "Nice! Is it a big park? " }));
+  s = run(s, ev(s, { type: "text", delta: "I had a picnic." }));
+  s = talkReduce(s, ev(s, sayE));
+  expect(s.pending).toBe("");
+  expect(s.bubbles[2]).toEqual({ kind: "ryan", idx: 2, text: "Nice! Is it a big park?", parts: replyParts, heard: null, say: sayLine });
+  expect(sayOf(s)).toEqual(sayLine);
+});
+
+test("sayOf is null without a sentence, on the first question and when the last bubble is mine", () => {
+  expect(sayOf(opened())).toBeNull();
+  expect(sayOf(answered())).toBeNull();
+  const s0 = run(ready(), { type: "recordStart", heard: null }, { type: "recordStop" });
+  expect(sayOf(talkReduce(s0, ev(s0, heardE)))).toBeNull();
 });
