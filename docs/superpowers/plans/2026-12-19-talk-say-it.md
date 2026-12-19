@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- 공개 저장소: 참고 앱 이야기(이름, 이름 없는 언급 모두)를 공개 파일에 쓰지 않는다. 받아쓴 글과 녹음을 옮기지 않는다. 예 문장은 지어낸 것만.
+- 공개 저장소: `AGENTS.md` 「공개 저장소」를 지킨다. 받아쓴 글과 녹음을 옮기지 않는다. 예 문장은 지어낸 것만.
 - git은 worktree에서 `/usr/bin/git`으로 부른다. `git add`는 파일을 지정한다. 커밋 메시지는 Conventional Commits 영어, `git commit -F - <<'EOF'`, AI 서명 없음, 끝에 `Refs: docs/superpowers/specs/2026-12-19-talk-say-it-design.md`.
 - 서버 시험: `cd server && uv run pytest -q`. 앱 시험: `cd app && npx jest` 와 `npx tsc --noEmit`. 새 worktree의 앱은 `npm ci`부터.
 - CSS/RN 단위 규칙은 앱의 기존 StyleSheet 숫자 관례를 따른다(RN은 dp 숫자).
@@ -115,11 +115,11 @@
 ### Task 8: PRD, 자유 대화 스펙, 가이드, 할 일
 
 **Files:** Modify `docs/PRD.md`(머리 「고침」에 한 줄, 「목소리와 역할」 라이언 칸, 「말이 막혔을 때」의 자유 대화, 「고쳐 주기」 첫 줄 「자유 대화 중에는 끊지 않는다」), `docs/superpowers/specs/2026-11-08-free-talk-design.md`(4 「어떻게 말하는지 물으면」, 「한국어로 물었을 때」, 7 「고르는 차례」, 9 소희 찬스 대상에 이 스펙을 가리키는 줄), `docs/guide/SPEECH_자유대화_기다림과_한국어_가르기_20261108.md`(「답에서 따로 받을 글은 흘려 받는 표시 줄로」 절: 첫 소리를 지키는 까닭, 조각난 표시, 줄을 따로 두어 ☆와 세 줄을 다시 쓰는 것, 잰 값), `docs/guide/README.md` 색인 한 줄, `docs/todo/20261219_02_todo_talk_say_it_save_sentence.md`(상태 **완료**)
-- [ ] 바꾼 규칙을 덧붙이지 말고 그 자리를 고친다(옛 내용은 git 이력). 참고 앱 언급 없이.
+- [ ] 바꾼 규칙을 덧붙이지 말고 그 자리를 고친다(옛 내용은 git 이력).
 - [ ] 커밋 `docs: record the say-it sentence in the PRD, free talk spec and guide`
 
 ### Task 9: 시험 서버, 폰, PR
 
 - [ ] 학습자 목소리 녹음(만드는 명령은 원래 폴더 `docs/private/mac-env.md`): 한국어로 어떻게 말하는지 묻기, 맞지 않는 영어 답, 이름만 한 답, 그 문장을 따라 한 것. 데이터 사본으로 8791에 이 브랜치 서버를 띄워 `scripts/try_talk.py --port 8791 … --end --show`로 이벤트, 첫 소리, 대화 끝 고쳐 주기를 본다(`docs/guide/DEVENV_폰없이_녹음_시험하기_20261108.md`). 끝나면 녹음과 사본을 지운다.
 - [ ] main 세션에 폰을 쓴다고 알린 뒤 폰(adb)으로 시험 서버에 붙인 앱에서 맥 스피커로 녹음을 틀어 본다. 칸, 소리 순서, 🔊, 읽는 법, ☆, 지난 칸, 소희 찬스 회색, 대화 돌아보기를 스크린샷으로 남긴다(「머지 준비 됨」에 붙인다). 폰 시험 녹음은 목록만 적고 지우지 않는다.
-- [ ] `git log -p origin/main..HEAD`로 공개 금지(참고 앱, 받아쓴 글, 사용자 인용)를 다시 읽고 push, PR(본문 절은 `AGENTS.md` 「PR과 머지」), pr-review, devlog, Actions 확인, 「머지 준비 됨」을 main 세션으로.
+- [ ] `git log -p origin/main..HEAD`로 공개 금지(`AGENTS.md` 「공개 저장소」, 받아쓴 글, 사용자 인용)를 다시 읽고 push, PR(본문 절은 `AGENTS.md` 「PR과 머지」), pr-review, devlog, Actions 확인, 「머지 준비 됨」을 main 세션으로.
