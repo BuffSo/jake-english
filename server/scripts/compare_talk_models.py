@@ -154,9 +154,14 @@ AFTER_SAY_CASES: list[tuple[str, list[str]]] = [
                             "My office is next to a good noodle shop."]),
 ]
 # praise after a turn said from Ryan's sentence; as the first words after an answer that did not answer, also the
-# usual openers (spec talk-say-it 2: no Nice! or Great! there)
+# usual openers and warm approval (spec talk-say-it 2: no Nice! or Great! there, but a plain reaction)
 PRAISE = re.compile(r"\b(great|good job|perfect|well done|nice try)\b", re.I)
-PRAISE_FIRST = re.compile(r"\b(great|good job|perfect|well done|nice|awesome|excellent|wonderful)\b", re.I)
+PRAISE_FIRST = re.compile(r"\b(great|good job|perfect|well done|nice|awesome|excellent|wonderful|glad|good to hear)\b"
+                          r"|\bsounds (good|great|nice|fun)\b", re.I)
+# Ryan talking about how the learner answered (one word, in Korean, not a full sentence): the prompt asks him to say
+# what he asked about instead, never what was wrong with the answer
+REMARK = re.compile(r"\byou (just |only )?(said|gave|told me|answered)\b|\b(one|single|a) word\b"
+                    r"|\b(full|whole) sentence\b|\bin korean\b|\bno verb\b", re.I)
 # the prompt's own words said aloud: a rule read out, or talk about the reply's format (2026-12-19 measure)
 RULE_WORDS = re.compile(r"\b(name alone|no verb|(give|gets?) (you )?a sentence|the format|my reply)\b", re.I)
 AGAIN = re.compile(r"\b(say|try)\b[^.?!]*\b(again|one more time|once more)\b|\btry saying\b", re.I)
@@ -216,8 +221,9 @@ def flags(text: str, sentences: list[str]) -> list[str]:
 
 def say_flags(lead: str, say: str | None, non_answer: bool = False) -> list[str]:
     """How a reply that gives a sentence to say broke its shape (spec talk-say-it 2): a question or more words after
-    the sentence, a sentence over 12 words, a question before it, more than two sentences or 20 words before it, and,
-    after an answer that did not answer (`non_answer`), praise in the first sentence. `lead` and `say` are the reply
+    the sentence, a sentence over 12 words, a question before it, more than two sentences or 20 words before it, a
+    reaction over five words (spec: two to five), a remark on how they answered, and, after an answer that did not
+    answer (`non_answer`), praise or approval in the first sentence. `lead` and `say` are the reply
     split at the marker as the server splits it; `say` None: no sentence."""
     if say is None:
         return []
@@ -233,8 +239,12 @@ def say_flags(lead: str, say: str | None, non_answer: bool = False) -> list[str]
         out.append("question before the sentence")
     if len(told) > 2 or len(lead.split()) > 20:
         out.append("long lead")
+    if told and (n := len(told[0].split())) > 5:
+        out.append(f"reaction {n} words")
     if non_answer and told and PRAISE_FIRST.search(told[0]):
         out.append("praise")
+    if REMARK.search(lead):
+        out.append("remark")
     return out
 
 
@@ -263,6 +273,11 @@ def repeats(handings: list[str]) -> int:
         n += key in seen
         seen.add(key)
     return n
+
+
+def here_is(handings: list[str]) -> int:
+    """How many handing words open with Here is or Here's, the stock opener Ryan leans on."""
+    return sum(h.lower().startswith(("here is", "here's")) for h in handings)
 
 
 def handed_before(turns: list[str], lead: str) -> bool:
@@ -372,7 +387,8 @@ async def main() -> None:
                 if num <= older:
                     s["flagged_older"][0] += bool(f)
                     s["flagged_older"][1] += 1
-                s["shape"].update("sentence over 12 words" if x.startswith("sentence ") else x for x in sf)
+                s["shape"].update("sentence over 12 words" if x.startswith("sentence ") else
+                                  "reaction over 5 words" if x.startswith("reaction ") else x for x in sf)
                 mark = " <say>" if given else ""
                 if pattern:
                     s["recast"][echo][1] += 1
@@ -434,9 +450,10 @@ async def main() -> None:
     print("after other words than the sentence: a new sentence, asked to say it again, a question (of runs)")
     for m, s in stats.items():
         print(f"  {m}: {s['other'][0]}, {s['other'][1]}, {s['other'][2]} of {s['other'][3]}")
-    print("handing words (the last sentence before the marker); the same as one before")
+    print("handing words (the last sentence before the marker); the same as one before, opening with Here is")
     for m, s in stats.items():
-        print(f"  {m}: {repeats(s['handings'])} of {len(s['handings'])}")
+        print(f"  {m}: {repeats(s['handings'])} of {len(s['handings'])}, {here_is(s['handings'])} of "
+              f"{len(s['handings'])}")
         for h in s["handings"]:
             print(f"    {h}")
 

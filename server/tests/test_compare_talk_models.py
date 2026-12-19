@@ -82,7 +82,7 @@ def test_flags_leave_out_no_question_when_the_reply_gives_a_sentence():
 
 
 def test_say_flags_pass_a_reply_of_the_right_shape():
-    assert ct.say_flags("Oh, a beach day with family! You can tell me like this.",
+    assert ct.say_flags("Oh, a family beach day! You can tell me like this.",
                         "I went to the beach with my family.") == []
     assert ct.say_flags("Ah, I mean your lunch. Try it this way:", "I had pizza for lunch.", non_answer=True) == []
 
@@ -204,3 +204,32 @@ def test_flags_catch_rule_words_said_aloud():
                                     ["A name alone doesn't answer a where question, so give a sentence."])
     assert "rule words" in ct.flags("Wait, I need to follow the format. Here is my reply.", ["x"])
     assert "rule words" not in ct.flags("A river park sounds lovely. Do you go there often?", ["x"])
+
+
+def test_praise_first_counts_warm_approval_openers_after_a_non_answer():
+    # a non-answer gets a plain reaction, not approval (spec talk-say-it 2): glad, good to hear, sounds good
+    for lead in ("Glad to hear it! I asked what you did. Try this.", "Good to hear. Tell me what you did like this.",
+                 "Sounds good! Here is your dinner in a sentence."):
+        assert "praise" in ct.say_flags(lead, "I had pizza for dinner.", non_answer=True), lead
+    assert "praise" not in ct.say_flags("Oh, pizza. Here is your dinner in a sentence.", "I had pizza for dinner.",
+                                        non_answer=True)
+
+
+def test_say_flags_catch_remarks_on_how_the_learner_answered():
+    for lead in ("You said the weekend was good, but I meant what you did. Try this.",
+                 "Pizza. You gave me just one word, so say this.", "Let's put it in a full sentence.",
+                 "You answered in Korean, so here it is in English."):
+        assert "remark" in ct.say_flags(lead, "I rested at home.", non_answer=True), lead
+    assert "remark" not in ct.say_flags("Ah, your weekend plans. Here is one about your Saturday.",
+                                        "I rested at home.", non_answer=True)
+
+
+def test_say_flags_count_a_reaction_over_five_words():
+    assert "reaction 6 words" in ct.say_flags("Oh, a picnic in the park! Tell me like this.", "I had a picnic.")
+    assert not [f for f in ct.say_flags("Oh, a picnic! Tell me like this.", "I had a picnic.")
+                if f.startswith("reaction")]
+
+
+def test_here_is_counts_handing_words_that_open_with_here_is():
+    assert ct.here_is(["Here is how to say it.", "Here's one for your trip.", "Try this one.", "here is a way."]) == 3
+    assert ct.here_is([]) == 0

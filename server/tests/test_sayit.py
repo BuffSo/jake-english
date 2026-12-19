@@ -78,3 +78,15 @@ async def test_lone_gt_after_marker_is_kept():
     out, found = await run(["Say:\n>> Is 5 >", " 3?"])
     assert found.say == "Is 5 > 3?"
     assert "".join(out).split(":", 1)[1].strip() == found.say
+
+
+async def test_blank_line_before_the_marker_is_trimmed():
+    # Ryan sometimes leaves an empty line before the marker (2026-12-19 measure); in one piece or apart, the reply
+    # line keeps no trailing space and the sentence starts clean
+    for pieces in (["Oh, a park! Tell me like this.\n\n>> I walk in the park."],
+                   ["Oh, a park! Tell me like this.\n\n", ">> I walk", " in the park."],
+                   ["Oh, a park! Tell me like this.\n", "\n>", "> I walk in the park."]):
+        out, found = await run(pieces)
+        assert found.lead == "Oh, a park! Tell me like this.", pieces
+        assert found.say == "I walk in the park.", pieces
+        assert "".join(out).split()[-5:] == ["I", "walk", "in", "the", "park."], pieces
