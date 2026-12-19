@@ -356,8 +356,8 @@ class Claude:
 
     async def fixes(self, conversation: list[dict], helped: list[dict] | None = None) -> list[dict]:
         """Up to a few fixes Claude picks from the whole free talk (spec free-talk-design 7). The Mac checks them
-        (`fixes.check`), so these are only candidates. `helped`: my turns said from Sohee's full sentence, with the
-        Mac's points (`talk.helped_input`), which Claude only words; left out of the message when there are none, so a
+        (`fixes.check`), so these are only candidates. `helped`: my turns said from a full sentence given to me (Sohee's or
+        Ryan's `say`), with the Mac's points (`talk.helped_input`), which Claude only words; left out of the message when there are none, so a
         talk without them is asked as before."""
         found: dict = {"대화": conversation}
         if helped:

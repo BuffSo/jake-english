@@ -8,9 +8,9 @@ A pronunciation guess is kept only when the two words' dictionary sounds differ 
 is on the sound list; the list's explanation is then added word for word (speaking-practice spec 「소리 설명 목록」),
 never Claude's own.
 
-My turns said from the full sentence of Sohee chance (`Helped`, spec 7 「고르는 차례」, 9) come after my own: Claude
-does not look at their grammar, only words the Mac's points against that sentence. The fixed sentence is Sohee's,
-and each point's sound explanation is the Mac's.
+My turns said from a full sentence given to me (`Helped`: Sohee chance's, spec 7 「고르는 차례」, 9, or Ryan's `say`
+sentence, `given_by`) come after my own: Claude does not look at their grammar, only words the Mac's points against
+that sentence. The fixed sentence is the given one, Sohee's or Ryan's, and each point's sound explanation is the Mac's.
 """
 from __future__ import annotations
 

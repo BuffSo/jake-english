@@ -93,9 +93,9 @@ class ScriptLine(BaseModel):
     heard_upto: int | None = None
     fix: Fix | None = None
     hint: Hint | None = None  # free talk only, on Ryan's reply: Sohee chance (spec free-talk-design 9)
-    # free talk only, on my English turn said from the full sentence of Sohee chance on Ryan's reply right before it
-    # (spec free-talk-design 9 「그 문장을 말하면」): that sentence. Left out of the line's JSON when None, so the
-    # contract's line keys (and the app's, which never reads it) stay as they were
+    # free talk only, on my English turn said from a full sentence given on Ryan's reply right before it: Sohee
+    # chance's full sentence (spec free-talk-design 9 「그 문장을 말하면」) or Ryan's `say` sentence (`given_by`).
+    # Left out of the line's JSON when None, so the contract's line keys (and the app's, which never reads it) stay as they were
     given: str | None = None
     # who gave `given`: Sohee's full sentence or Ryan's `say` line (spec talk-say-it 4). Left out of the JSON when
     # "sohee", so the lines from before and the contract's line keys stay as they were
