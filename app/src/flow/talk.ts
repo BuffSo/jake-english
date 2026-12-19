@@ -134,6 +134,20 @@ export function sayOf(s: TalkState): SayLine | null {
   return last && last.kind === "ryan" ? last.say : null;
 }
 
+// 「🔊 다시 듣기」 on Ryan's bubble: his reply whole (a cut-off one too, spec 2), then the sentence he gave to say (spec
+// talk-say-it 2). Played under the bubble's own tag, so the cut count (`heardCount`) never sees them.
+export function replaySounds(b: { parts: Said[]; say: SayLine | null }): string[] {
+  return [...b.parts, ...(b.say?.parts ?? [])].map((p) => p.audio);
+}
+
+// The words over 🎤 (spec 2, record-feedback 3): my first turn says to tap it first; a turn with Ryan's sentence to
+// say asks to say it (spec talk-say-it 3). None while I cannot speak.
+export function micHint(s: TalkState): string | null {
+  if (!canSpeak(s)) return null;
+  if (sayOf(s)) return "🎤를 누르고 말해 보세요";
+  return s.micUsed ? null : "🎤를 누르고 말하세요";
+}
+
 export function lineSounds(line: Pick<ScriptLine, "parts" | "audio">): string[] {
   if (line.parts) return line.parts.map((p) => p.audio);
   return line.audio ? [line.audio] : [];

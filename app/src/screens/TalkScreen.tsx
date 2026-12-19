@@ -12,6 +12,10 @@
 // `beforeStart` drops that turn (`dropper`, the `redo` action) and stops Ryan's sound. The next upload and the end wait
 // for the drop request (`dropper.settle`).
 //
+// 「말해 볼 문장」 (spec talk-say-it 3): the sentence Ryan gave to say shows in `SayBox` under his bubble, framed on my
+// turn and smaller once past. Its 🔊 is his English model, its three lines come as his line's do, its ☆ is the saved
+// store's toggle as on the fixes screen; 「다시 듣기」 on his bubble plays his reply then the sentence (`replaySounds`).
+//
 // The bubbles are the roleplay's, copies of `RoleplayScreen`'s parts: its `styles` (bubble,
 // ryan, user, feedback, ryanOpen, userOpen, ryanText, plainText, links, link, hint, micHint, count and the frame) and
 // the bubble handlers `playFromBubble`, `toggleThree` (here `toggleNotes`), `toggleKo`, `toggleBubble`, `ryanBubble` and
@@ -20,7 +24,7 @@ import { Fragment, useEffect, useReducer, useRef, useState, type ComponentRef } 
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { api } from "../api";
-import type { Home, TalkEvent, ThreeLine, TryRef } from "../api/types";
+import type { Home, SayLine, TalkEvent, ThreeLine, TryRef } from "../api/types";
 import type { SoundQueue } from "../audio/player";
 import { tapPlay } from "../audio/tapPlay";
 import { useMic } from "../audio/useMic";
@@ -48,7 +52,9 @@ import {
   isCurrent,
   lineSounds,
   mayListenTalk,
+  micHint,
   redoTarget,
+  replaySounds,
   ryanSpeaking,
   talkInitial,
   talkMessageIsError,
@@ -66,12 +72,14 @@ import { KoButton, KoLine } from "../ui/Interpret";
 import { keepWords } from "../ui/keepWords";
 import { Named } from "../ui/Named";
 import { PlayLabel } from "../ui/PlayIcon";
+import { SayBox } from "../ui/SayBox";
 import { SoheeChanceButton } from "../ui/SoheeChanceButton";
 import { SoheeHint } from "../ui/SoheeHint";
 import { SpeakingBars } from "../ui/SpeakingBars";
 import { SoonEnds, StopButton } from "../ui/StopButton";
 import { ThreeLineView } from "../ui/ThreeLine";
 import { koTag, useInterpret } from "../ui/useInterpret";
+import { useSaved } from "../ui/useSaved";
 import { colors, top } from "../ui/theme";
 import { ErrorText, messageOf, styles as common, Waiting } from "./common";
 import { TalkFixScreen } from "./TalkFixScreen";
@@ -86,6 +94,8 @@ const talkTag = (key: string) => TALK + key;
 // a 🔊 asked for from a bubble (spec play-button-feedback 2): Ryan's line again, his fixed `help` line, my recording
 const bubbleTag = (idx: number) => `bubble:${idx}`;
 const recTag = (r: TryRef) => `rec:${r.rp_id}:${r.idx}:${r.n}`;
+// the 🔊 of the 「말해 볼 문장」 box (spec talk-say-it 3), by the say line's idx
+const sayTag = (idx: number) => `say:${idx}`;
 
 export function TalkScreen({ sounds, sohee, onHome }: Props) {
   const [s, dispatch] = useReducer(talkReduce, talkInitial);
@@ -113,6 +123,10 @@ export function TalkScreen({ sounds, sohee, onHome }: Props) {
   // which Ryan bubbles show their English words: closed for a new bubble, opened per bubble with 「자막 보기」
   const [subOpen, setSubOpen] = useState<Record<number, boolean>>({});
   const [notesOpen, setNotesOpen] = useState<Record<number, boolean>>({});
+  // one request for a line's three lines at a time: the second tap of a double tap reads the state from before the
+  // first one's redraw (as Sohee's full sentence, `hintNotesGates`)
+  const notesGates = useRef(createGates<number>()).current;
+  const saved = useSaved();
   // which Ryan lines show Sohee's line; the ref is set at the tap, before the render, since a sound already made plays
   // at once (as on the roleplay screen)
   const [koOpen, setKoOpen] = useState<Record<number, boolean>>({});
@@ -351,25 +365,29 @@ export function TalkScreen({ sounds, sohee, onHome }: Props) {
       for (const src of srcs) sounds.enqueue(src, tag);
     });
   }
-  // 「🔊 듣기」 plays a cut-off answer whole too (spec 2)
-  const playLine = (b: Of<"ryan">) =>
-    playFromBubble(lineSounds({ parts: b.parts, audio: null }).map((k) => api.audioSource(k)), bubbleTag(b.idx));
+  // 「🔊 듣기」 plays a cut-off answer whole too (spec 2), and then the sentence he gave to say (spec talk-say-it 2)
+  const playLine = (b: Of<"ryan">) => playFromBubble(replaySounds(b).map((k) => api.audioSource(k)), bubbleTag(b.idx));
+  const playSay = (say: SayLine) => playFromBubble(say.parts.map((p) => api.audioSource(p.audio)), sayTag(say.idx));
   const playHelp = (b: Of<"help">) => b.audio && playFromBubble([api.audioSource(b.audio)], bubbleTag(b.idx));
   const playRec = (r: TryRef) => playFromBubble([api.recordingSource(r.rp_id, r.idx, r.n)], recTag(r));
 
-  // 「읽는 법 보기」: made on the Mac only when asked; a failure folds it again and the next tap asks again
+  // 「읽는 법 보기」 of Ryan's line and of the sentence he gave to say (its own line, spec talk-say-it 2): made on the
+  // Mac only when asked; a failure folds it again and the next tap asks again
   async function toggleNotes(idx: number) {
     if (notesOpen[idx]) return setNotesOpen((o) => ({ ...o, [idx]: false }));
     setNotesOpen((o) => ({ ...o, [idx]: true }));
     if (threes[idx] || !rp) return;
-    setThrees((t) => ({ ...t, [idx]: "loading" }));
-    try {
-      const three = await api.getThree(rp.id, idx);
-      setThrees((t) => ({ ...t, [idx]: three }));
-    } catch {
-      setThrees(({ [idx]: _, ...rest }) => rest);
-      setNotesOpen((o) => ({ ...o, [idx]: false }));
-    }
+    const id = rp.id;
+    await notesGates.run(idx, async () => {
+      setThrees((t) => ({ ...t, [idx]: "loading" }));
+      try {
+        const three = await api.getThree(id, idx);
+        setThrees((t) => ({ ...t, [idx]: three }));
+      } catch {
+        setThrees(({ [idx]: _, ...rest }) => rest);
+        setNotesOpen((o) => ({ ...o, [idx]: false }));
+      }
+    });
   }
 
   const koViewAt = (idx: number) => koView(interp.entry(idx), koOpen[idx] === true);
@@ -530,6 +548,30 @@ export function TalkScreen({ sounds, sohee, onHome }: Props) {
     );
   }
 
+  // The sentence Ryan gave to say, under his bubble (spec talk-say-it 3): framed while his bubble is the last one (also
+  // while I record), a past row once I have spoken. ☆ saves its own line, as a fixed sentence's.
+  function sayBox(say: SayLine, current: boolean) {
+    return (
+      <SayBox
+        say={say}
+        current={current}
+        open={openRow === String(say.idx)}
+        onToggle={() => toggleBubble(say.idx)}
+        three={threes[say.idx]}
+        notesOpen={notesOpen[say.idx] === true}
+        onNotes={() => void toggleNotes(say.idx)}
+        playing={playingTag === sayTag(say.idx)}
+        listenOk={listenOk}
+        onListen={() => playSay(say)}
+        star={{
+          saved: saved.has(say.text),
+          busy: saved.pending(say.text),
+          onPress: () => rp && void saved.toggle(rp.id, say.idx, say.text),
+        }}
+      />
+    );
+  }
+
   // what was heard of my turn; opened, its recording (spec 2, three-line-listen 3)
   function myBubble(b: Of<"me">) {
     const opened = openRow === String(b.idx);
@@ -586,6 +628,7 @@ export function TalkScreen({ sounds, sohee, onHome }: Props) {
 
   const last = s.bubbles[s.bubbles.length - 1];
   const nowIdx = last?.kind === "ryan" ? last.idx : null;
+  const hint = micHint(s);
 
   return (
     <View style={styles.wrap}>
@@ -603,6 +646,7 @@ export function TalkScreen({ sounds, sohee, onHome }: Props) {
             <Fragment key={b.idx}>
               {ryanBubble(b, b.idx === nowIdx)}
               {soheeBubble(b.idx)}
+              {b.say && sayBox(b.say, b.idx === nowIdx)}
             </Fragment>
           ) : b.kind === "me" ? (
             myBubble(b)
@@ -644,10 +688,11 @@ export function TalkScreen({ sounds, sohee, onHome }: Props) {
         ) : (
           <>
             {/* 「소희 찬스」 above the row, on the left: the hint for Ryan's latest reply, once (spec 9). Gray while he
-                speaks, while she thinks and once used on his line; a failed one can be asked again. */}
+                speaks, while she thinks, once used on his line and when he gave a sentence to say (spec talk-say-it
+                3); a failed one can be asked again. */}
             <SoheeChanceButton face={sohee?.face} on={canAskHint(s, chances)} onPress={() => void chance.ask()} />
-            {/* my first turn says to tap 🎤 first (spec 2, record-feedback 3) */}
-            {!s.micUsed && canSpeak(s) && <Text style={styles.micHint}>{keepWords("🎤를 누르고 말하세요")}</Text>}
+            {/* my first turn says to tap 🎤 first (spec 2, record-feedback 3); a turn with Ryan's sentence, to say it */}
+            {hint && <Text style={styles.micHint}>{keepWords(hint)}</Text>}
             <View style={styles.pair}>
               <Button label="대화 끝내기" onPress={endTalk} kind="secondary" disabled={!canEnd(s)} />
               <Button

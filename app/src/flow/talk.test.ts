@@ -11,7 +11,9 @@ import {
   isCurrent,
   lineSounds,
   mayListenTalk,
+  micHint,
   redoTarget,
+  replaySounds,
   ryanSpeaking,
   sayOf,
   talkErrorText,
@@ -493,4 +495,42 @@ test("sayOf is null without a sentence, on the first question and when the last 
   expect(sayOf(answered())).toBeNull();
   const s0 = run(ready(), { type: "recordStart", heard: null }, { type: "recordStop" });
   expect(sayOf(talkReduce(s0, ev(s0, heardE)))).toBeNull();
+});
+
+// 「말해 볼 문장」 on screen (spec talk-say-it 2, 3): a made-up sentence whose sound differs from the reply's
+const sayTo = { idx: 3, text: "We had lunch by the river.", parts: [{ text: "We had lunch by the river.", audio: key("f") }] };
+const sayReply: TalkEvent = { type: "reply", idx: 2, kind: "reply", parts: replyParts, say: sayTo };
+function answeredWithSay(): TalkState {
+  let s = run(ready(), { type: "recordStart", heard: null }, { type: "recordStop" });
+  s = run(s, ev(s, heardE), ev(s, { type: "text", delta: "Nice! Is it a big park? We had lunch by the river." }));
+  return run(s, ev(s, sayReply), ev(s, { type: "done", idx: 3 }));
+}
+
+test("「다시 듣기」 plays Ryan's reply, then the sentence to say", () => {
+  const b = answeredWithSay().bubbles[2];
+  if (b.kind !== "ryan") throw new Error("not Ryan's bubble");
+  expect(replaySounds(b)).toEqual([key("d"), key("e"), key("f")]);
+  const plain = answered().bubbles[2];
+  if (plain.kind !== "ryan") throw new Error("not Ryan's bubble");
+  expect(replaySounds(plain)).toEqual([key("d"), key("e")]);
+});
+
+test("the cut counts the reply's sentences only, also once the sentence to say has started", () => {
+  const b = answeredWithSay().bubbles[2];
+  if (b.kind !== "ryan") throw new Error("not Ryan's bubble");
+  expect(heardCount(b.parts, new Set([key("d"), key("e"), key("f")]))).toBe(2);
+  expect(heardCount(b.parts, new Set([key("d")]))).toBe(1);
+});
+
+test("the words over 🎤: tap it first on my first turn, say the sentence when Ryan gave one", () => {
+  expect(micHint(opened())).toBe("🎤를 누르고 말하세요");
+  expect(micHint(ready())).toBe("🎤를 누르고 말하세요");
+  expect(micHint(run(answered(), { type: "ryanDone" }))).toBeNull();
+  const withSay = answeredWithSay();
+  expect(micHint(withSay)).toBe("🎤를 누르고 말해 보세요"); // while he still says it: 🎤 cuts him off
+  expect(micHint(run(withSay, { type: "ryanDone" }))).toBe("🎤를 누르고 말해 보세요");
+  // not while I record or wait for his answer
+  const recording = run(withSay, { type: "ryanDone" }, { type: "recordStart", heard: null });
+  expect(micHint(recording)).toBeNull();
+  expect(micHint(run(recording, { type: "recordStop" }))).toBeNull();
 });
