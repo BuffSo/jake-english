@@ -988,6 +988,16 @@ def test_talk_prompt_never_writes_korean_letters_and_ends_on_the_sentence_limit(
 def test_talk_prompt_carries_on_after_a_helped_turn():
     assert prompts.TALK_HELPED == "(said with help: a sentence Sohee showed)"
     assert prompts.TALK_HELPED in prompts.TALK_SYSTEM
+    assert prompts.TALK_HELPED_RYAN in prompts.TALK_SYSTEM
+
+
+def test_talk_prompt_ends_on_a_sentence_to_say_and_asks_nothing():
+    # spec talk-say-it 1, 2: the sentence on its own line after the marker, last, short, with no question; the old
+    # rule told Ryan to carry on the conversation after it, so he asked a new question at once
+    rules = " ".join(prompts.TALK_SYSTEM.split())
+    assert "\n  " + prompts.TALK_SAY + " <the sentence>\n" in prompts.TALK_SYSTEM
+    assert "twelve words or fewer" in rules and "asks no question" in rules and "no praise" in rules
+    assert "then carry on the conversation" not in rules
 
 
 def test_fix_prompt_names_who_gave_the_sentence_and_skips_turns_that_got_one():
