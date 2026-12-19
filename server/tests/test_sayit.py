@@ -1,0 +1,65 @@
+"""Splitting the say-it sentence (marker `>>`) off Ryan's streamed reply (spec talk-say-it)."""
+import pytest
+
+from je_server.sayit import SayFound, split_say
+from je_server.sentences import NewSentence
+
+pytestmark = pytest.mark.anyio
+
+
+async def run(pieces):
+    async def gen():
+        for p in pieces:
+            yield p
+
+    found = SayFound()
+    out = [p async for p in split_say(gen(), found)]
+    return out, found
+
+
+async def test_no_marker_passes_text_through():
+    pieces = ["Nice to meet you", "! What do you do", " for fun?"]
+    out, found = await run(pieces)
+    assert "".join(out) == "".join(pieces)
+    assert found.say is None and found.marked is False
+    assert found.lead == "Nice to meet you! What do you do for fun?"
+
+
+async def test_marker_split_across_pieces():
+    out, found = await run(["That sounds fun! You can say", ":\n>", "> I went hiking", " last weekend."])
+    assert "".join(out) == "That sounds fun! You can say: I went hiking last weekend."
+    assert ">" not in "".join(out)
+    after = [p for p in out if isinstance(p, NewSentence)]
+    assert len(after) == 1 and out.index(after[0]) == next(i for i, p in enumerate(out) if "hiking" in p)
+    assert found.lead == "That sounds fun! You can say:"
+    assert found.say == "I went hiking last weekend."
+    assert found.marked is True
+
+
+async def test_empty_after_marker():
+    out, found = await run(["Good job.\n>>", "  "])
+    assert found.say is None and found.marked is True
+    assert found.lead == "Good job."
+
+
+async def test_hangul_after_marker():
+    _, found = await run(["Try this.\n>> 한국어 문장"])
+    assert found.say is None and found.marked is True
+
+
+async def test_marker_first():
+    out, found = await run([">> I like tea."])
+    assert found.lead == "" and found.say == "I like tea."
+    assert "".join(out) == " I like tea."
+
+
+async def test_single_gt_is_not_a_marker():
+    pieces = ["Is 5 >", " 3? Yes."]
+    out, found = await run(pieces)
+    assert "".join(out) == "".join(pieces)
+    assert found.marked is False and found.say is None
+
+
+async def test_extra_marker_removed():
+    _, found = await run(["Say:\n>> I am here. >> Really."])
+    assert found.say == "I am here. Really."

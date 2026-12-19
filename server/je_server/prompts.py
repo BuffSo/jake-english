@@ -290,6 +290,8 @@ Rules:
 TALK_START = "(The learner opened free talk.)"
 TALK_CUT = "(Ryan was cut off here. The learner did not hear the rest.)"
 TALK_CUT_SILENT = "(Ryan was cut off before he said anything.)"
+# TALK_SAY marks the line before the one English sentence Ryan may end a reply with for the learner to say.
+TALK_SAY = ">>"
 # TALK_KOREAN marks a turn the learner said in Korean; TALK_ECHO is added by the server to every third English turn
 # (the model may then use the right form in its reply, never otherwise; with it Sonnet recast every mistake turn, so
 # every second turn gave about half of them, 2026-11-09).
