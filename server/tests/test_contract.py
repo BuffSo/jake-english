@@ -87,7 +87,12 @@ def test_talk_events_example_has_the_engine_types():
             "done": {"type", "idx"}}
     for e in events:
         if e["type"] in keys:
-            assert set(e) == keys[e["type"]]
+            # a reply that gives me a sentence to say carries it (spec talk-say-it 2); others keep their keys
+            extra = {"say"} if e["type"] == "reply" and "say" in e else set()
+            assert set(e) == keys[e["type"]] | extra
+    says = [e["say"] for e in events if e["type"] == "reply" and "say" in e]
+    assert says and all(set(s) == {"idx", "text", "parts"} and s["parts"] for s in says)
+    assert all(set(p) == {"text", "audio"} for s in says for p in s["parts"])
     assert next(e for e in events if e["type"] == "heard")["korean"] is False
     # inside a free talk Ryan speaks English only: its errors say a fixed English line (spec free-talk-design 3)
     from je_server.phrases import TALK_PHRASES
@@ -122,3 +127,13 @@ def test_a_lines_dropped_is_in_its_json_only_when_set():
     gone = line.model_copy(update={"dropped": True})
     assert gone.model_dump(mode="json")["dropped"] is True
     assert ScriptLine.model_validate_json(gone.model_dump_json()) == gone
+
+
+def test_a_lines_given_by_is_in_its_json_only_when_ryan():
+    # Sohee's full sentence is the default (spec talk-say-it 4): the examples' lines and older records stay without it
+    line = ScriptLine(idx=1, speaker="user", text="I want home.", kind="turn", given="I went home.")
+    assert line.given_by == "sohee"
+    assert "given_by" not in line.model_dump(mode="json") and '"given_by"' not in line.model_dump_json()
+    by_ryan = line.model_copy(update={"given_by": "ryan"})
+    assert by_ryan.model_dump(mode="json")["given_by"] == "ryan"
+    assert ScriptLine.model_validate_json(by_ryan.model_dump_json()) == by_ryan

@@ -300,6 +300,8 @@ TALK_ECHO = "(echo ok)"
 # TALK_HELPED follows a turn said from the full sentence of Sohee chance (spec free-talk-design 9 「그 문장을 말하면」):
 # what was heard goes to Claude, with this note that the learner had help.
 TALK_HELPED = "(said with help: a sentence Sohee showed)"
+# TALK_HELPED_RYAN follows a turn said from the sentence Ryan gave after TALK_SAY (spec talk-say-it 4).
+TALK_HELPED_RYAN = "(said with help: the sentence Ryan gave)"
 TALK_SYSTEM = """\
 You are Ryan, an English conversation partner in a speaking-practice app. The learner is a Korean adult who
 understands some English but is not confident speaking it. You chat in English about everyday life.

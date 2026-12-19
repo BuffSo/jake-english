@@ -25,6 +25,12 @@ its sound and notes. The routes answer each step on its own, like Sohee's interp
 「↻ 다시 말하기」 (`Talks.drop`, docs/superpowers/specs/2026-11-09-talk-resay-design.md 3, 4) marks my last turn and
 Ryan's reply to it dropped: kept with their numbers and left out of everything that reads the talk (`live`). A reply
 still being made is stopped and the talk takes the next turn at once.
+
+Ryan may end a reply with a sentence for me to say after `TALK_SAY`
+(docs/superpowers/specs/2026-12-19-talk-say-it-design.md 2): the Mac takes it off his streamed text (`sayit.split_say`)
+and keeps it as my `say` line right after his reply. That line goes with the reply wherever the talk is read: Claude
+gets it back after the marker, a cut-off count and 「다시 말하기」 go by the reply (`ryan_turn_end`), and it is dropped
+with it.
 """
 from __future__ import annotations
 
@@ -44,7 +50,8 @@ from .compare import FOLLOW_MIN, find_issues, similarity, sounds_close, words
 from .engine import HANGUL, MAX_SECONDS, NEAR_MIN, Engine, NotFound, _keep
 from .models import Attempt, Fix, Frame, Hint, Issue, Roleplay, Said, ScriptLine, ThreeLine
 from .phrases import SOHEE_PHRASES, TALK_OPENERS
-from .prompts import TALK_CUT, TALK_CUT_SILENT, TALK_ECHO, TALK_HELPED, TALK_KOREAN, TALK_START
+from .prompts import TALK_CUT, TALK_CUT_SILENT, TALK_ECHO, TALK_HELPED, TALK_KOREAN, TALK_SAY, TALK_START
+from .sayit import SayFound, split_say
 from .tts import VoiceError
 
 log = logging.getLogger("je_server")
@@ -80,19 +87,45 @@ def last_live(rp: Roleplay) -> ScriptLine | None:
     return lines[-1] if lines else None
 
 
+def ryan_turn_end(rp: Roleplay) -> ScriptLine | None:
+    """The last line not dropped, my `say` lines aside: a sentence Ryan gave me to say goes with his reply before it
+    (spec talk-say-it 2), so that reply is where the talk stands."""
+    return next((line for line in reversed(rp.lines) if not line.dropped and line.kind != "say"), None)
+
+
+def _say_parts(rp: Roleplay, reply: ScriptLine) -> list[Said]:
+    """The sounds of the sentence Ryan gave me to say in `reply`: my `say` line right after it, when not dropped."""
+    nxt = reply.idx + 1
+    if nxt < len(rp.lines) and rp.lines[nxt].kind == "say" and not rp.lines[nxt].dropped:
+        return rp.lines[nxt].parts or []
+    return []
+
+
+def _voiced(said: list[str], cut: int | None) -> tuple[str, str]:
+    """Ryan's streamed text (`said`, piece by piece) in the two parts its voice was cut into: before his sentence for
+    me to say and after the marker (`cut`: how many pieces came before; None, no sentence), ends stripped."""
+    if cut is None:
+        return "".join(said).strip(), ""
+    return "".join(said[:cut]).strip(), "".join(said[cut:]).strip()
+
+
 def messages(rp: Roleplay) -> list[dict]:
     """What Claude is given for Ryan's next answer: the start, Ryan's replies (assistant) and my turns (user). A Korean
     turn is marked `TALK_KOREAN`; a turn said from Sohee's full sentence is what was heard, then `TALK_HELPED`. When
     my last line is an English turn and its number is a multiple of three (the 3rd, 6th ...; Korean turns do not count,
     helped ones do), the server allows Ryan to echo the right form: `TALK_ECHO` ends that last message only (with the
-    cue Ryan recast nearly every mistake, so this gives about a third of them, spec 4 「되받기」). Old records'
-    `help` lines and the fixes are left out. The same role twice in a row is joined by a line break (when Claude could
-    not answer, my next turn follows my last)."""
+    cue Ryan recast nearly every mistake, so this gives about a third of them, spec 4 「되받기」). A sentence Ryan gave
+    me to say (my `say` line) ends his reply after `TALK_SAY` on a line of its own, as he wrote it, so he keeps that
+    form; also after a cut, as I saw it (spec talk-say-it 2). Old records' `help` lines and the fixes are left out.
+    The same role twice in a row is joined by a line break (when Claude could not answer, my next turn follows my
+    last)."""
     out: list[dict] = [{"role": "user", "content": TALK_START}]
     lines = live(rp)
     for line in lines:
         if line.kind == "reply" and line.speaker == "ryan":
             role, text = "assistant", _ryan_text(line)
+        elif line.kind == "say":  # right after his reply: joined to it below
+            role, text = "assistant", f"{TALK_SAY} {line.text}"
         elif line.kind == "turn":
             role, text = "user", line.text if line.given is None else line.text + "\n" + TALK_HELPED
         elif line.kind == "ask":
@@ -316,11 +349,11 @@ class Talks:
         first_sound = 0.0
         rp = engine.load(rp_id)
         await self._mark_heard(rp, heard)
-        last = last_live(rp)
+        last = ryan_turn_end(rp)
         if last is not None and last.speaker == "ryan" and last.kind == "reply" and last.parts:
-            # the rest of Ryan's last reply, when its sounds are still being made, waits behind the fixes' sounds
-            # (the voice leaves out those made)
-            voice.demote([p.audio for p in last.parts])
+            # the rest of Ryan's last reply and of the sentence it gave me to say, when their sounds are still being
+            # made, waits behind the fixes' sounds (the voice leaves out those made)
+            voice.demote([p.audio for p in [*last.parts, *_say_parts(rp, last)]])
         conversation, turns, helped = fix_input(rp)
         # no English turn of mine to fix (none, or only helped ones heard as the sentence): Claude is not asked (spec 6)
         found = (fixes.check(await engine.claude.fixes(conversation, helped_input(helped)), turns, helped)
@@ -431,26 +464,54 @@ class Talks:
             ryan = idx + 1
             failed = False
             said: list[str] = []  # Ryan's text as it came, for the sounds to put behind when the turn is dropped
+            found = SayFound()  # the sentence he gave me to say, once his text has ended
+            cut: int | None = None  # how many of his pieces came before that sentence: the voice cut there
 
-            async def saved(text: str) -> dict | None:
-                # the parts are the sentences `speak` voiced, so 「🔊 듣기」 and a cut-off count use the same ones
-                parts = [Said(text=s, audio=engine.voice.key("ryan", "english", s)) for s in sentences.split(text)]
+            async def reply_text() -> AsyncIterator[str]:
+                # his text without the marker; the sentence after it starts a new sentence for the voice
+                nonlocal cut
+                got = 0
+                async for piece in split_say(self._reply_text(rp_id), found):
+                    if cut is None and isinstance(piece, sentences.NewSentence):
+                        cut = got
+                    got += 1
+                    yield piece
+
+            def voiced(text: str) -> list[Said]:
+                return [Said(text=s, audio=engine.voice.key("ryan", "english", s)) for s in sentences.split(text)]
+
+            async def saved(_: str) -> dict | None:
+                # his reply line keeps the text before the marker and my `say` line the sentence after it; one that is
+                # no sentence to say (empty, Korean) stays on his reply (spec talk-say-it 2). The parts are the
+                # sentences `speak` voiced, cut at the marker, so 「🔊 듣기」 and a cut-off count use the same ones
+                rest = _voiced(said, cut)[1] if found.say is None else ""
+                parts = voiced(found.lead) + voiced(rest)
+                say = None
+                if found.say is not None:
+                    say_parts = voiced(found.say)
+                    say = ScriptLine(idx=ryan + 1, speaker="user", text=found.say, kind="say", parts=say_parts,
+                                     audio=say_parts[0].audio)
                 async with engine.lock(rp_id):
                     rp = engine.store.load(rp_id)
                     if rp.lines[idx].dropped:
                         # dropped first: no Ryan line and no event (spec talk-resay 3). Not dropped, the turn still
                         # holds the talk, so no line came after mine and his takes the next number
                         return None
-                    rp.lines.append(ScriptLine(idx=ryan, speaker="ryan", text=text.strip(), kind="reply",
-                                               parts=parts))
+                    rp.lines.append(ScriptLine(idx=ryan, speaker="ryan", text=f"{found.lead} {rest}".strip(),
+                                               kind="reply", parts=parts))
+                    if say is not None:
+                        rp.lines.append(say)
                     engine.store.save(rp)
                 release()
-                return {"type": "reply", "idx": ryan, "kind": "reply", "parts": [p.model_dump() for p in parts]}
+                ev = {"type": "reply", "idx": ryan, "kind": "reply", "parts": [p.model_dump() for p in parts]}
+                if say is not None:  # else the keys are as before
+                    ev["say"] = {"idx": say.idx, "text": say.text, "parts": [p.model_dump() for p in say.parts]}
+                return ev
 
             # Ryan speaks from his first sentence while the rest is written (spec 4, 5: 2.8 s sooner than voicing
             # the whole reply). When Claude cannot answer, my line stays and Ryan's is not kept (spec 4)
             async with contextlib.aclosing(_until(me.stop, engine.speak(
-                    self._reply_text(rp_id), said, [], timings, t0, lang="english", on_text_end=saved,
+                    reply_text(), said, [], timings, t0, lang="english", on_text_end=saved,
                     down=engine.talk_error("claude_unavailable", "claude_down")))) as events:
                 async for ev in events:
                     if ev["type"] == "error":
@@ -463,16 +524,19 @@ class Talks:
             dropped = me.stop.is_set()
             if dropped:
                 # its sentences not voiced yet wait behind the next reply's, like a cut-off reply's rest: there is one
-                # voice worker (spec talk-resay 3 「만들던 답 버리기」). The voice leaves out those made
-                engine.voice.demote([engine.voice.key("ryan", "english", s) for s in sentences.split("".join(said))])
+                # voice worker (spec talk-resay 3 「만들던 답 버리기」). The voice leaves out those made. Cut at the
+                # marker as the voice cut them, also when his text had not ended
+                lead, rest = _voiced(said, cut)
+                engine.voice.demote([engine.voice.key("ryan", "english", s)
+                                     for s in [*sentences.split(lead), *sentences.split(rest)]])
             timings["total"] = time.perf_counter() - t0
             await self._keep_timings(rp_id, idx, n, timings)
             # times and counts only, never what was said (REVIEW.md 「녹음 처리」)
             same, known = ("-", "-") if compared is None else (f"{compared[0]:.2f}", f"{compared[1]:.2f}")
-            log.info("talk %s/%d n=%d korean=%s korean_p=%.3f same_sound=%s known=%s helped=%s dropped=%s "
+            log.info("talk %s/%d n=%d korean=%s korean_p=%.3f same_sound=%s known=%s helped=%s say=%s dropped=%s "
                      "transcribed=%.2f first_text=%.2f first_audio=%.2f total=%.2f", rp_id, idx, n, korean, korean_p,
-                     same, known, given is not None, dropped, timings["transcribed"], timings.get("first_text", 0),
-                     timings.get("first_audio", 0), timings["total"])
+                     same, known, given is not None, found.say is not None, dropped, timings["transcribed"],
+                     timings.get("first_text", 0), timings.get("first_audio", 0), timings["total"])
             if not failed and not dropped:  # the app has left a dropped turn: it reads none of its events
                 yield {"type": "done", "idx": ryan}
         finally:
@@ -483,13 +547,14 @@ class Talks:
     async def _mark_heard(self, rp: Roleplay, heard: int | None) -> None:
         """Marks how much of Ryan's last reply was heard when I cut it off, so his next reply knows (`messages`). The
         rest of its sounds are put behind the new reply's and still made, for 「🔊 듣기」 (spec 2). Heard to the end
-        (or the count not known) marks nothing."""
-        last = last_live(rp)
+        (or the count not known) marks nothing. A sentence it gave me to say is not counted (spec talk-say-it 2): its
+        sound comes after the reply's and waits with the rest."""
+        last = ryan_turn_end(rp)
         if (heard is None or last is None or last.speaker != "ryan" or last.kind != "reply" or not last.parts
                 or heard >= len(last.parts)):
             return
         await self.engine.update_line(rp.id, last.idx, last.text, heard_upto=heard)
-        rest = last.parts[heard:]
+        rest = [*last.parts[heard:], *_say_parts(rp, last)]
         self.engine.voice.demote([p.audio for p in rest])
         key = (rp.id, last.idx)
         if key not in self.finishing:
@@ -583,13 +648,14 @@ class Talks:
             self.engine.store.save(rp)
 
     async def drop(self, rp_id: str, idx: int) -> None:
-        """「↻ 다시 말하기」 (spec talk-resay 3): my turn at `idx` and Ryan's reply to it marked dropped, kept in the
-        record with their numbers so a late answer, interpretation or hint of theirs never lands on a new turn. When
-        that turn's reply is still being made it stops, and the talk takes the next turn at once, not when the reply
-        has closed; its sounds not made yet go behind the next reply's. Dropped already (the app sent it again): the
-        same, with nothing changed. NotFound: no such free talk, or that line is not my turn. TalkEnded: the talk was
-        ended. TalkBusy: it is being ended. CannotDrop: not my last turn, or Sohee chance on Ryan's reply to it (spec
-        4). The app shows no 「다시 말하기」 then, so these come only when the two disagree."""
+        """「↻ 다시 말하기」 (spec talk-resay 3): my turn at `idx` and Ryan's reply to it (with the sentence it gave me to
+        say, spec talk-say-it 2) marked dropped, kept in the record with their numbers so a late answer, interpretation
+        or hint of theirs never lands on a new turn. When that turn's reply is still being made it stops, and the talk
+        takes the next turn at once, not when the reply has closed; its sounds not made yet go behind the next
+        reply's. Dropped already (the app sent it again): the same, with nothing changed. NotFound: no such free talk,
+        or that line is not my turn. TalkEnded: the talk was ended. TalkBusy: it is being ended. CannotDrop: not my
+        last turn, or Sohee chance on Ryan's reply to it (spec 4). The app shows no 「다시 말하기」 then, so these come
+        only when the two disagree."""
         engine = self.engine
         if engine.load(rp_id).kind != "talk":  # before the lock, so an unknown id makes none
             raise NotFound(rp_id)
@@ -608,7 +674,9 @@ class Talks:
                 raise TalkBusy(rp_id)  # Claude is picking the fixes from the talk with this turn in it
             after = [l for l in rp.lines[idx + 1:] if not l.dropped]
             reply = after[0] if after and after[0].speaker == "ryan" and after[0].kind == "reply" else None
-            if after and (reply is None or len(after) > 1):  # after it: nothing, or Ryan's reply to it only
+            # after it: nothing, or Ryan's reply to it only (and the sentence it gave me to say)
+            end = ryan_turn_end(rp).idx  # my turn is not dropped, so there is one
+            if end != idx and (reply is None or end != reply.idx):
                 raise CannotDrop("not_last")
             if reply is not None and (reply.hint is not None or self._hinting(rp_id, reply.idx)):
                 raise CannotDrop("hinted")
@@ -621,9 +689,11 @@ class Talks:
             if stopped:
                 running.stop.set()
                 running.release()  # the turn said again is taken now, while this one closes (spec 3 「다음 차례」)
-        if reply is not None and reply.parts:
-            # saved already, its sounds may still be being made (spec 3 「만들던 답 버리기」)
-            engine.voice.demote([p.audio for p in reply.parts])
+        sounds = [p.audio for i in gone for p in rp.lines[i].parts or []]
+        if sounds:
+            # Ryan's reply saved already: its sounds, and its sentence for me to say, may still be being made (spec 3
+            # 「만들던 답 버리기」)
+            engine.voice.demote(sounds)
         # times and counts only, never what was said (REVIEW.md 「녹음 처리」)
         log.info("talk drop %s/%d lines=%d running=%s", rp_id, idx, len(gone), stopped)
 

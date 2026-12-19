@@ -1607,3 +1607,171 @@ async def test_drop_log_has_counts_only(talks, speech_bytes, fake_whisper, fake_
     await turn
     assert f"talk drop {rp.id}/1 lines=1 running=True" in caplog.text
     assert fake_whisper.text not in caplog.text and not [s for s in REPLY if s in caplog.text]
+
+
+# --- Ryan's say-it sentence (docs/superpowers/specs/2026-12-19-talk-say-it-design.md 2) ---------------------------
+
+LEAD = ["Oh, a picnic!", "You can say it like this:"]  # the voice cuts at the marker, after the colon too
+SAY = "I had a picnic in the park."
+SAY_PIECES = ["Oh, a picnic! ", "You can say it like this:", "\n>> ", SAY]
+
+
+async def said_with(talks, fake_claude, speech_bytes, pieces=SAY_PIECES) -> tuple[str, list[dict]]:
+    """A talk with Ryan's opener (0), my turn (1) and his reply (2) written as `pieces`, and the turn's events: by
+    default a reply that gives me a sentence to say (3)."""
+    fake_claude.talk_pieces = list(pieces)
+    rp = await talks.create()
+    return rp.id, await run(talks, rp.id, speech_bytes)
+
+
+async def test_turn_with_a_say_sentence_keeps_a_say_line(talks, engine, speech_bytes, fake_claude, fake_voice):
+    rp_id, _ = await said_with(talks, fake_claude, speech_bytes)
+    lines = engine.load(rp_id).lines
+    assert [(l.idx, l.speaker, l.kind) for l in lines] == [(0, "ryan", "reply"), (1, "user", "turn"),
+                                                          (2, "ryan", "reply"), (3, "user", "say")]
+    reply, say = lines[2], lines[3]
+    assert reply.text == " ".join(LEAD)
+    assert reply.parts == [Said(text=s, audio=fake_voice.key("ryan", "english", s)) for s in LEAD]
+    key = fake_voice.key("ryan", "english", SAY)
+    assert (say.text, say.parts, say.audio) == (SAY, [Said(text=SAY, audio=key)], key)
+
+
+async def test_reply_event_carries_the_say_sentence(talks, speech_bytes, fake_claude, fake_voice):
+    _, ev = await said_with(talks, fake_claude, speech_bytes)
+    [reply] = [e for e in ev if e["type"] == "reply"]
+    keys = [fake_voice.key("ryan", "english", s) for s in [*LEAD, SAY]]
+    assert reply == {"type": "reply", "idx": 2, "kind": "reply",
+                     "parts": [{"text": s, "audio": k} for s, k in zip(LEAD, keys)],
+                     "say": {"idx": 3, "text": SAY, "parts": [{"text": SAY, "audio": keys[2]}]}}
+    # one sound per sentence before the marker, then the sentence to say
+    assert [e["key"] for e in ev if e["type"] == "audio"] == keys
+    assert "".join(e["delta"] for e in ev if e["type"] == "text") == "Oh, a picnic! You can say it like this: " + SAY
+    assert ev[-1] == {"type": "done", "idx": 2}
+
+
+async def test_reply_without_marker_has_no_say_key(talks, engine, speech_bytes):
+    rp = await talks.create()
+    ev = await run(talks, rp.id, speech_bytes)
+    [reply] = [e for e in ev if e["type"] == "reply"]
+    assert set(reply) == {"type", "idx", "kind", "parts"}
+    assert [l.kind for l in engine.load(rp.id).lines] == ["reply", "turn", "reply"]
+
+
+@pytest.mark.parametrize("after, text, parts", [
+    # Korean is no sentence to say (spec 2 「맥의 검사」): it stays in Ryan's bubble, cut where its sound was
+    ("저는 공원에 갔어요.", " ".join(LEAD) + " 저는 공원에 갔어요.", [*LEAD, "저는 공원에 갔어요."]),
+    ("  ", " ".join(LEAD), LEAD),  # nothing after the marker
+])
+async def test_bad_say_text_stays_on_the_reply(talks, engine, speech_bytes, fake_claude, after, text, parts):
+    rp_id, ev = await said_with(talks, fake_claude, speech_bytes, [*SAY_PIECES[:3], after])
+    lines = engine.load(rp_id).lines
+    assert [l.kind for l in lines] == ["reply", "turn", "reply"]
+    assert lines[2].text == text and [p.text for p in lines[2].parts] == parts
+    assert "say" not in next(e for e in ev if e["type"] == "reply")
+
+
+def test_messages_put_the_say_sentence_after_the_marker():
+    rp = _talk(("ryan", "reply", "Hi!"), ("user", "ask", "소풍 갔어요"), ("ryan", "reply", " ".join(LEAD)),
+               ("user", "say", SAY), ("user", "turn", SAY))
+    assert [m["content"] for m in messages(rp)] == [TALK_START, "Hi!", TALK_KOREAN + "소풍 갔어요",
+                                                    " ".join(LEAD) + "\n>> " + SAY, SAY]
+
+
+def test_messages_keep_the_say_sentence_after_a_cut():
+    rp = _talk(("ryan", "reply", "Hi!"), ("user", "turn", "Picnic."), ("ryan", "reply", " ".join(LEAD)),
+               ("user", "say", SAY), ("user", "turn", SAY))
+    rp.lines[2] = rp.lines[2].model_copy(update={"parts": [Said(text=s, audio="a" * 64) for s in LEAD],
+                                                 "heard_upto": 1})
+    assert messages(rp)[3]["content"] == LEAD[0] + " " + TALK_CUT + "\n>> " + SAY
+
+
+@pytest.mark.parametrize("heard", [2, 3])
+async def test_cut_count_ignores_the_say_line(talks, engine, speech_bytes, fake_claude, fake_voice, heard):
+    # the count is of the reply's own sentences (spec 2): all of them heard is no cut, whatever of the sentence to say
+    rp_id, _ = await said_with(talks, fake_claude, speech_bytes)
+    fake_claude.talk_pieces = ["Nice!"]
+    await run(talks, rp_id, speech_bytes, heard=heard)
+    assert engine.load(rp_id).lines[2].heard_upto is None
+    assert fake_voice.demoted == [] and talks.finishing == {}
+
+
+async def test_cut_before_the_say_sentence_marks_the_reply(talks, engine, speech_bytes, fake_claude, fake_voice):
+    rp_id, _ = await said_with(talks, fake_claude, speech_bytes)
+    fake_claude.talk_pieces = ["Nice!"]
+    await run(talks, rp_id, speech_bytes, heard=1)
+    lines = engine.load(rp_id).lines
+    assert lines[2].heard_upto == 1
+    # the rest of the reply and the sentence to say wait behind the new reply's sounds
+    assert fake_voice.demoted == [lines[2].parts[1].audio, lines[3].audio]
+    assert fake_claude.talk_calls[1][3] == {"role": "assistant", "content": LEAD[0] + " " + TALK_CUT + "\n>> " + SAY}
+
+
+async def test_drop_drops_the_say_line_too(talks, engine, speech_bytes, fake_claude, fake_voice):
+    rp_id, _ = await said_with(talks, fake_claude, speech_bytes)
+    await talks.drop(rp_id, 1)
+    assert _dropped(engine, rp_id) == [False, True, True, True]
+    assert fake_voice.key("ryan", "english", SAY) in fake_voice.demoted  # its sound may still be being made
+
+
+async def test_say_line_is_not_a_reason_for_not_last(talks, engine, speech_bytes, fake_claude):
+    from je_server.talk import CannotDrop
+    rp_id, _ = await said_with(talks, fake_claude, speech_bytes)
+    await run(talks, rp_id, speech_bytes)  # my next turn at 4, Ryan's reply at 5 and its sentence at 6
+    with pytest.raises(CannotDrop) as e:
+        await talks.drop(rp_id, 1)
+    assert e.value.code == "not_last"
+    await talks.drop(rp_id, 4)
+    assert _dropped(engine, rp_id) == [False, False, False, False, True, True, True]
+
+
+async def test_drop_before_the_reply_is_saved_demotes_the_sounds_as_voiced(talks, engine, speech_bytes,
+                                                                            fake_claude, fake_voice):
+    # the voice cut at the marker, so the sentences to put behind are cut there too (not "…like this: I had…")
+    rp = await talks.create()
+    fake_claude.talk_pieces = list(SAY_PIECES)
+    gate = _held_sound(fake_voice, LEAD[0])
+    fake_claude.talk_gate = asyncio.Event()
+    turn = asyncio.create_task(run(talks, rp.id, speech_bytes))
+    await until(lambda: fake_claude.talk_calls)
+    lock = engine.lock(rp.id)
+    await lock.acquire()
+    try:
+        dropping = asyncio.create_task(talks.drop(rp.id, 1))
+        await asyncio.sleep(0.01)
+        fake_claude.talk_gate.set()
+        await asyncio.sleep(0.01)
+    finally:
+        lock.release()
+    await dropping
+    try:
+        await asyncio.wait_for(turn, 2)
+    finally:
+        gate.set()
+    assert _dropped(engine, rp.id) == [False, True]
+    assert {fake_voice.key("ryan", "english", s) for s in [*LEAD, SAY]} <= set(fake_voice.demoted)
+
+
+async def test_end_puts_the_say_sentence_behind_the_fixes_too(talks, engine, speech_bytes, fake_claude, fake_voice):
+    rp_id, _ = await said_with(talks, fake_claude, speech_bytes)
+    await talks.end(rp_id)
+    lines = engine.load(rp_id).lines
+    assert fake_voice.demoted == [p.audio for p in lines[2].parts] + [lines[3].audio]
+
+
+def test_fix_input_does_not_take_a_say_line_for_my_turn():
+    from je_server.talk import fix_input
+    rp = _talk(("ryan", "reply", "Hi!"), ("user", "ask", "소풍 갔어요"), ("ryan", "reply", " ".join(LEAD)),
+               ("user", "say", SAY), ("user", "turn", "I go picnic."))
+    conversation, turns, helped = fix_input(rp)
+    assert [c["말한 사람"] for c in conversation] == ["라이언", "라이언", "학습자"]
+    assert turns == {4: "I go picnic."} and helped == {}
+
+
+async def test_turn_log_says_whether_ryan_gave_a_sentence(talks, speech_bytes, fake_claude, caplog):
+    caplog.set_level(logging.INFO, logger="je_server")
+    rp_id, _ = await said_with(talks, fake_claude, speech_bytes)
+    fake_claude.talk_pieces = ["Nice!"]
+    await run(talks, rp_id, speech_bytes)
+    assert re.search(rf"talk {rp_id}/1 .* say=True ", caplog.text)
+    assert re.search(rf"talk {rp_id}/4 .* say=False ", caplog.text)
+    assert not [s for s in [*LEAD, SAY] if s in caplog.text]

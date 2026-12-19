@@ -48,8 +48,10 @@ Draft = list[tuple[Speaker, str]]
 # 2026-11-07 it is also Ryan's in-role answer to something said differently from the line. The rest are free talk only
 # (spec free-talk-design 2): turn is my English turn, ask my Korean turn, help Ryan's fixed English line after it
 # (only in records from before PR 2; no longer made, skipped when read), and fix the corrected sentence (said by `user`) that the closing 「대화 돌아보기」
-# shows.
-LineKind = Literal["script", "reply", "turn", "ask", "help", "fix"]
+# shows. say is the sentence Ryan gave me to say at the end of his reply, kept right after that reply (said by `user`,
+# like fix; docs/superpowers/specs/2026-12-19-talk-say-it-design.md 2): it goes with the reply wherever the talk is
+# read.
+LineKind = Literal["script", "reply", "turn", "ask", "help", "fix", "say"]
 
 
 class Fix(BaseModel):
@@ -95,6 +97,9 @@ class ScriptLine(BaseModel):
     # (spec free-talk-design 9 「그 문장을 말하면」): that sentence. Left out of the line's JSON when None, so the
     # contract's line keys (and the app's, which never reads it) stay as they were
     given: str | None = None
+    # who gave `given`: Sohee's full sentence or Ryan's `say` line (spec talk-say-it 4). Left out of the JSON when
+    # "sohee", so the lines from before and the contract's line keys stay as they were
+    given_by: Literal["sohee", "ryan"] = "sohee"
     # a turn of mine I said again, and Ryan's reply after it, are marked instead of deleted so line numbers are never
     # reused (docs/superpowers/specs/2026-11-09-talk-resay-design.md 3 「기록」). Left out of the JSON when False, so
     # the contract's line keys stay as they were
@@ -105,6 +110,8 @@ class ScriptLine(BaseModel):
         out = handler(self)
         if self.given is None:
             out.pop("given", None)
+        if self.given_by == "sohee":
+            out.pop("given_by", None)
         if not self.dropped:
             out.pop("dropped", None)
         return out
