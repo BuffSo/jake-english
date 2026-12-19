@@ -67,6 +67,33 @@ test("no Sohee chance on a reply with a say sentence", () => {
   expect(chanceTarget(nextTurn())).toBe(2);
 });
 
+test("no Sohee chance on a say reply after my next turn failed", () => {
+  const s = waiting();
+  const withSay = run(
+    s,
+    ev(s, { type: "heard", text: "I had a sandwich.", n: 1, idx: 1, korean: false }),
+    ev(s, {
+      type: "reply",
+      idx: 2,
+      kind: "reply",
+      parts: [{ text: "Nice! Say it like this:", audio: key("b") }],
+      say: { idx: 3, text: "I had a sandwich at my desk.", parts: [{ text: "I had a sandwich at my desk.", audio: key("c") }] },
+    }),
+    ev(s, { type: "done", idx: 2 }),
+    { type: "ryanDone" },
+  );
+  // my next turn is heard, then Claude fails: my bubble is the last one, Ryan's say reply is still the last reply
+  const t = run(withSay, { type: "recordStart", heard: null }, { type: "recordStop" });
+  const failed = run(
+    t,
+    ev(t, { type: "heard", text: "I had it at my desk.", n: 1, idx: 4, korean: false }),
+    ev(t, { type: "error", code: "claude_unavailable" } as TalkEvent),
+  );
+  expect(failed.phase).toBe("ready");
+  expect(failed.bubbles[failed.bubbles.length - 1].kind).toBe("me");
+  expect(chanceTarget(failed)).toBeNull();
+});
+
 test("the hint can be asked once per Ryan line, on my turn only", () => {
   expect(chanceTarget(opened())).toBeNull(); // Ryan says his first question
   expect(canAskHint(opened(), {})).toBe(false);
