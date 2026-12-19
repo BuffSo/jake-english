@@ -1180,8 +1180,8 @@ def test_helped_input_is_what_claude_is_given_for_the_helped_turns():
     issue = Issue(target="right", heard="light", sound=("R", "L"), explain="R 설명이에요.")
     helped = {7: Helped("I turned right.", "I turned light.", [issue]), 3: Helped("I went home.", "I want home.", [])}
     assert helped_input(helped) == [
-        {"차례": 3, "알려 준 문장": "I went home.", "들린 말": "I want home.", "짚을 것": []},
-        {"차례": 7, "알려 준 문장": "I turned right.", "들린 말": "I turned light.",
+        {"차례": 3, "알려 준 사람": "소희", "알려 준 문장": "I went home.", "들린 말": "I want home.", "짚을 것": []},
+        {"차례": 7, "알려 준 사람": "소희", "알려 준 문장": "I turned right.", "들린 말": "I turned light.",
          "짚을 것": [{"대사 낱말": "right", "들린 낱말": "light", "소리 내는 법": "R 설명이에요."}]},
     ]
 
@@ -1215,7 +1215,7 @@ async def test_end_fixes_a_helped_turn_last_with_the_macs_points(talks, engine, 
                               "sound": dict(NO_SOUND)}, fix_item(0, 1)]
     body = await talks.end(rp_id)
     [sent] = fake_claude.fix_helped
-    assert sent == [{"차례": 3, "알려 준 문장": full, "들린 말": heard,
+    assert sent == [{"차례": 3, "알려 준 사람": "소희", "알려 준 문장": full, "들린 말": heard,
                      "짚을 것": [{"대사 낱말": "right", "들린 낱말": "light", "소리 내는 법": find("R", "L").explain}]}]
     assert [c["차례"] for c in fake_claude.fix_calls[0]] == [0, 1, 2, 3, 4]  # the helped turn is in the talk
     added = engine.load(rp_id).lines[5:]
@@ -1827,3 +1827,63 @@ async def test_turn_log_says_whether_ryan_gave_a_sentence(talks, speech_bytes, f
     assert re.search(rf"talk {rp_id}/1 .* say=True ", caplog.text)
     assert re.search(rf"talk {rp_id}/4 .* say=False ", caplog.text)
     assert not [s for s in [*LEAD, SAY] if s in caplog.text]
+
+
+def _said_near(rp, idx: int, given: str, by: str = "ryan", issues=()):
+    _helped(rp, idx, given, issues)
+    rp.lines[idx] = rp.lines[idx].model_copy(update={"given_by": by})
+
+
+def test_end_sends_ryan_helped_turns_with_who_gave():
+    from je_server.models import Issue
+    from je_server.talk import fix_input, helped_input
+
+    sentence = "My father went to the market."
+    rp = _talk(("ryan", "reply", "Where did he go?"), ("user", "say", sentence),
+               ("user", "turn", "My father want to the market."))
+    _said_near(rp, 2, sentence, "ryan", [Issue(target="went", heard="want")])
+    _, turns, helped = fix_input(rp)
+    assert turns == {} and helped[2].by == "라이언"
+    assert helped_input(helped)[0]["알려 준 사람"] == "라이언"
+    sohee = _talk(("ryan", "reply", "Hi!"), ("user", "turn", "I want to the park."))
+    _helped(sohee, 1, "I went to the park.", [Issue(target="went", heard="want")])
+    assert helped_input(fix_input(sohee)[2])[0]["알려 준 사람"] == "소희"
+
+
+def _sentence_talk(next_turn: str, near: bool):
+    sentence = "My father went to the market."
+    rp = _talk(("ryan", "reply", "Hi!"), ("user", "turn", "He go market."), ("ryan", "reply", "Where did he go?"),
+               ("user", "say", sentence), ("user", "turn", next_turn))
+    if near:
+        _said_near(rp, 4, sentence)
+    return rp
+
+
+def test_turn_that_got_a_sentence_is_not_picked_again():
+    from je_server.talk import fix_input
+
+    conversation, turns, _ = fix_input(_sentence_talk("My father went to market.", True))
+    assert 1 not in turns
+    assert [c["차례"] for c in conversation if c.get("문장을 받은 차례") is True] == [1]
+    assert [c["차례"] for c in conversation] == [0, 1, 2, 4]  # the say line itself is not in the talk Claude reads
+
+
+def test_turn_that_got_a_sentence_but_was_not_said_stays():
+    from je_server.talk import fix_input
+
+    conversation, turns, _ = fix_input(_sentence_talk("I like pizza a lot.", False))
+    assert turns[1] == "He go market." and turns[4] == "I like pizza a lot."
+    assert not any("문장을 받은 차례" in c for c in conversation)
+    assert fix_input(_talk(("ryan", "reply", "Hi!"), ("user", "turn", "He go market.")))[1] == {1: "He go market."}
+
+
+async def test_hint_on_a_reply_with_a_say_line_is_refused(talks, engine, fake_claude):
+    from je_server.talk import NoHint
+
+    rp = _talk(("ryan", "reply", "Where did he go?"), ("user", "say", "My father went to the market."))
+    engine.store.save(rp)
+    with pytest.raises(NoHint):
+        await talks.hint(rp.id, 0)
+    assert fake_claude.hint_calls == []
+    engine.store.save(_gone(rp, 1))  # a dropped sentence leaves Sohee chance as it was
+    assert await talks.hint(rp.id, 0) == fake_claude.hint_value

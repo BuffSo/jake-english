@@ -134,3 +134,28 @@ async def test_a_second_unreadable_saved_file_gets_its_own_copy(engine):
     await engine.set_saved(rp.id, 2, True)
     assert (root / "saved.broken.json").read_text(encoding="utf-8") == "{ first"
     assert (root / "saved.broken.2.json").read_text(encoding="utf-8") == "{ second"
+
+
+async def _say_talk(engine):
+    from fakes import talk_example
+    from je_server.models import ScriptLine
+
+    rp = talk_example()
+    rp.lines = [ScriptLine(idx=0, speaker="ryan", kind="reply", text="Where did he go?"),
+                ScriptLine(idx=1, speaker="user", kind="say", text="My father went to the market.")]
+    engine.store.save(rp)
+    return rp
+
+
+async def test_say_line_can_be_saved_and_listed(engine):
+    rp = await _say_talk(engine)
+    await engine.set_saved(rp.id, 1, True)
+    items = engine.saved()
+    assert [(i["idx"], i["speaker"], i["text"], i["title_ko"]) for i in items] == [
+        (1, "user", "My father went to the market.", "자유 대화")]
+
+
+async def test_say_line_three_is_made_by_the_line_route(engine, fake_claude):
+    rp = await _say_talk(engine)
+    three = await engine.three(rp.id, 1)
+    assert three.words and engine.store.load(rp.id).lines[1].three == three

@@ -430,6 +430,8 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
             h = await talks().hint(rp_id, idx)
         except NotFound:
             raise ApiError(404, "not_found") from None
+        except NoHint:  # Ryan gave a sentence to say with this reply (spec talk-say-it 3)
+            raise ApiError(409, "no_hint") from None
         except ClaudeUnavailable:
             raise claude_down() from None
         return {"meaning_ko": h.meaning_ko, "starters": h.starters}

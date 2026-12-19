@@ -718,3 +718,16 @@ def test_record_routes_leave_out_the_full_sentence_until_it_is_shown(client, eng
     for path in routes:
         assert h.full in client.get(path).text
     assert client.get(f"/roleplays/{rp_id}/lines/2").json()["hint"]["full"] == h.full
+
+
+def test_hint_on_a_reply_with_a_say_line_is_409(client, engine, fake_claude):
+    from je_server.models import ScriptLine
+    from fakes import talk_example
+
+    rp = talk_example()
+    rp.lines = [ScriptLine(idx=0, speaker="ryan", kind="reply", text="Where did he go?"),
+                ScriptLine(idx=1, speaker="user", kind="say", text="My father went to the market.")]
+    engine.store.save(rp)
+    r = client.post(f"/talks/{rp.id}/lines/0/hint")
+    assert r.status_code == 409 and r.json() == {"code": "no_hint", "say": None}
+    assert fake_claude.hint_calls == []

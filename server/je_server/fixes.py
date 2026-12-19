@@ -41,6 +41,7 @@ class Helped:
     given: str
     heard: str
     issues: list[Issue]
+    by: str = "소희"  # who gave the sentence: 소희 or 라이언 (Claude words it in the explanation)
 
 
 def _guess(sound: object, said: str) -> str | None:

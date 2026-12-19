@@ -988,3 +988,9 @@ def test_talk_prompt_never_writes_korean_letters_and_ends_on_the_sentence_limit(
 def test_talk_prompt_carries_on_after_a_helped_turn():
     assert prompts.TALK_HELPED == "(said with help: a sentence Sohee showed)"
     assert prompts.TALK_HELPED in prompts.TALK_SYSTEM
+
+
+def test_fix_prompt_names_who_gave_the_sentence_and_skips_turns_that_got_one():
+    rules = prompts.FIX_SYSTEM
+    assert "소희나 라이언이 알려 준 문장" in rules and "{알려 준 사람}이 알려 준 문장에 없는" in rules
+    assert '"문장을 받은 차례": true' in rules and "문장을 받은 차례" in rules.split("도움 받은 차례:")[1]

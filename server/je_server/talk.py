@@ -154,29 +154,50 @@ def fix_input(rp: Roleplay) -> tuple[list[dict], dict[int, str], dict[int, fixes
     conversation: list[dict] = []
     turns: dict[int, str] = {}
     helped: dict[int, fixes.Helped] = {}
-    for line in live(rp):
+    lines = live(rp)
+    for at, line in enumerate(lines):
+        got = False
         if line.kind == "reply" and line.speaker == "ryan":
             who = "라이언"
         elif line.kind == "turn":
             who = "학습자"
+            got = line.given is None and _got_sentence(lines, at)
             if line.given is None:
-                turns[line.idx] = line.text
+                if not got:
+                    turns[line.idx] = line.text
             else:
                 tries = [a for a in rp.attempts.get(line.idx, []) if a.mode == "turn"]
                 if tries and tries[-1].issues:
-                    helped[line.idx] = fixes.Helped(given=line.given, heard=line.text, issues=tries[-1].issues)
+                    helped[line.idx] = fixes.Helped(given=line.given, heard=line.text, issues=tries[-1].issues,
+                                                    by=_GIVER[line.given_by])
         else:
             continue
         entry: dict = {"차례": line.idx, "말한 사람": who, "말": line.text}
         if line.kind == "turn" and line.given is not None:
             entry["도움 받은 차례"] = True  # as FIX_SYSTEM 「받는 것」 names it
+        if got:
+            entry["문장을 받은 차례"] = True  # likewise: Ryan's sentence for the next turn was this one's fix
         conversation.append(entry)
     return conversation, turns, helped
 
 
+_GIVER = {"sohee": "소희", "ryan": "라이언"}
+
+
+def _got_sentence(lines: list[ScriptLine], at: int) -> bool:
+    """Whether my English turn at `at` of the live lines was answered with a reply that gave me a sentence to say
+    (a live `say` line) and my next turn was said near that sentence (`given_by == "ryan"`): then Ryan's sentence
+    is the fix of this turn, so it is not picked again (spec talk-say-it 5)."""
+    after = lines[at + 1:at + 3]
+    if len(after) < 2 or after[0].kind != "reply" or after[1].kind != "say":
+        return False
+    nxt = next((l for l in lines[at + 3:] if l.kind in ("turn", "ask")), None)
+    return nxt is not None and nxt.kind == "turn" and nxt.given is not None and nxt.given_by == "ryan"
+
+
 def helped_input(helped: dict[int, fixes.Helped]) -> list[dict]:
     """The helped turns as Claude is given them, in turn order, with the Mac's points (`claude._points`)."""
-    return [{"차례": idx, "알려 준 문장": h.given, "들린 말": h.heard, "짚을 것": _points(h.issues)}
+    return [{"차례": idx, "알려 준 사람": h.by, "알려 준 문장": h.given, "들린 말": h.heard, "짚을 것": _points(h.issues)}
             for idx, h in sorted(helped.items())]
 
 
@@ -741,7 +762,10 @@ class Talks:
         """「소희 찬스」 on Ryan's reply at `idx`: made when first asked and kept on the line, so asked again (or the talk
         opened again) it is not made again. Two asks at once share one Claude call. NotFound: not his reply in a free
         talk. ClaudeUnavailable: nothing is kept and the next ask tries again."""
-        _, line = self._reply(rp_id, idx)
+        rp, line = self._reply(rp_id, idx)
+        nxt = rp.lines[idx + 1] if idx + 1 < len(rp.lines) else None
+        if nxt is not None and nxt.kind == "say" and not nxt.dropped:
+            raise NoHint(f"{rp_id}/{idx}")  # Ryan gave the sentence: Sohee has nothing to add (spec talk-say-it 3)
         if line.hint is not None:
             return line.hint
         task = self.hinting.get((rp_id, idx))
