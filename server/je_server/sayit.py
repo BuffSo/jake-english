@@ -9,6 +9,7 @@ from .prompts import TALK_SAY
 from .sentences import NewSentence
 
 HANGUL = re.compile(r"[가-힣]")
+EXTRA = re.compile(rf"\s*{re.escape(TALK_SAY)}\s*")
 
 
 @dataclass
@@ -20,55 +21,72 @@ class SayFound:
 
 def _held_len(text: str) -> int:
     """Length of the tail to hold back: a lone trailing `>` and the whitespace just before it."""
-    if not text.endswith(">"):
+    if not text.endswith(">") or text.endswith(TALK_SAY):  # a whole marker is not held
         return 0
-    body = text[:-1]
-    return len(text) - len(body.rstrip())
+    return len(text) - len(text[:-1].rstrip())
 
 
 async def split_say(pieces: AsyncIterator[str], found: SayFound) -> AsyncIterator[str]:
-    """Yield the reply without the marker and what follows it, except the sentence's text, which follows as
-    pieces (the first a `NewSentence` so the voice cuts there). Fills `found` at the end."""
-    held = ""  # before the marker: a tail that may be the start of it
+    """Yield the reply without the marker; the sentence after it follows as pieces (the first a `NewSentence`, so
+    the voice cuts there), with any further `>>` dropped even when split across pieces. Fills `found` at the end,
+    and the sentence pieces joined and stripped equal `found.say`."""
+    held = ""  # a tail that may be the start of a marker
     lead = ""
-    after = ""  # after the marker: everything seen, for `found.say`
+    said = ""  # what was yielded after the marker
     first_after = True
+    skip_ws = False  # the last piece ended at a dropped marker, whose trailing whitespace goes too
+
+    def after(text: str) -> str:
+        nonlocal skip_ws, first_after, said
+        if skip_ws or first_after:
+            text = text.lstrip()
+        if not text:
+            return ""
+        skip_ws = False
+        cleaned = EXTRA.sub(" ", text)
+        if cleaned != text and text.rstrip().endswith(TALK_SAY):
+            skip_ws = True
+        if first_after:
+            cleaned = cleaned.lstrip()
+            if not cleaned:
+                return ""
+            first_after = False
+            cleaned = " " + cleaned
+        said += cleaned
+        return cleaned
+
     async for piece in pieces:
-        if found.marked:
-            after += piece
-            if first_after:
-                piece = piece.lstrip()
-                if not piece:
-                    continue
-                first_after = False
-                yield NewSentence(" " + piece.replace(TALK_SAY, ""))
-            elif (out := piece.replace(TALK_SAY, "")):
-                yield out
-            continue
         text = held + piece
         held = ""
-        at = text.find(TALK_SAY)
-        if at >= 0:
+        if not found.marked:
+            at = text.find(TALK_SAY)
+            if at < 0:
+                n = _held_len(text)
+                held = text[len(text) - n:] if n else ""
+                send = text[: len(text) - n]
+                if send:
+                    lead += send
+                    yield send
+                continue
             found.marked = True
-            head, tail = text[:at].rstrip(), text[at + len(TALK_SAY):]
+            head, text = text[:at].rstrip(), text[at + len(TALK_SAY):]
             if head:
                 lead += head
                 yield head
-            after = tail
-            tail = tail.lstrip()
-            if tail:
-                first_after = False
-                yield NewSentence(" " + tail.replace(TALK_SAY, ""))
-            continue
         n = _held_len(text)
         held = text[len(text) - n:] if n else ""
-        send = text[: len(text) - n]
-        if send:
-            lead += send
-            yield send
+        starts = first_after
+        out = after(text[: len(text) - n])
+        if out:
+            yield NewSentence(out) if starts else out
     if held:  # the stream ended with a lone `>`: not a marker
-        lead += held
-        yield held
+        if found.marked:
+            out = after(held)
+            if out:
+                yield out
+        else:
+            lead += held
+            yield held
     found.lead = lead.strip()
-    say = re.sub(rf"\s*{re.escape(TALK_SAY)}\s*", " ", after).strip()
+    say = said.strip()
     found.say = say if say and not HANGUL.search(say) else None

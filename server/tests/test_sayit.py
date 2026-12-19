@@ -63,3 +63,18 @@ async def test_single_gt_is_not_a_marker():
 async def test_extra_marker_removed():
     _, found = await run(["Say:\n>> I am here. >> Really."])
     assert found.say == "I am here. Really."
+
+
+async def test_extra_marker_split_across_pieces_is_dropped():
+    out, found = await run(["Say:\n>> I went", " >", "> hiking", " >", ">", " today."])
+    joined = "".join(out)
+    assert ">" not in joined
+    assert joined == "Say: I went hiking today."
+    assert found.say == "I went hiking today."
+    assert joined.split(":", 1)[1].strip() == found.say
+
+
+async def test_lone_gt_after_marker_is_kept():
+    out, found = await run(["Say:\n>> Is 5 >", " 3?"])
+    assert found.say == "Is 5 > 3?"
+    assert "".join(out).split(":", 1)[1].strip() == found.say
