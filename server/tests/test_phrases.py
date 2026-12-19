@@ -57,15 +57,29 @@ def test_tips_say_shadowing_and_are_not_fixed_lines():
     assert not set(TIPS) & set(PHRASES.values())
 
 
-def test_openers_are_short_everyday_questions():
-    # spec free-talk-design 2: ten light questions, no Korean, each easy to answer in a few words
+def test_openers_ask_what_to_talk_about():
+    # spec talk-polish 3: the first question asks what the learner wants to talk about (user), four of the same
+    # meaning taken in turn (AI), easy English, no Korean
     import re
 
     from je_server.phrases import TALK_OPENERS
 
-    assert len(TALK_OPENERS) == 10 and len(set(TALK_OPENERS)) == 10
+    assert TALK_OPENERS == (
+        "Hi! What would you like to talk about today?",
+        "Hey! What do you feel like talking about today?",
+        "Hi there! Is there anything you'd like to talk about?",
+        "Hello! What's on your mind today? We can talk about anything.",
+    )
     for q in TALK_OPENERS:
-        assert q.endswith("?") and len(q.split()) <= 12 and not re.search(r"[가-힣]", q)
+        assert "?" in q and len(q.split()) <= 12 and not re.search(r"[가-힣]", q)
+
+
+def test_ryan_offers_topics_when_the_learner_has_none():
+    # spec talk-polish 3: two or three easy topics, then one of his own pick
+    from je_server.prompts import TALK_SYSTEM
+
+    words = " ".join(TALK_SYSTEM.split())
+    assert "two or three easy everyday topics" in words and "pick one yourself" in words
 
 
 def test_talk_phrases():

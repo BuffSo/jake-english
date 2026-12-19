@@ -68,6 +68,23 @@ DOUBLE_QUOTES = str.maketrans("", "", "\"“”")
 ASIDE_LEAKS = ("짚을", "대사 낱말", "들린 낱말", "영어 받아쓰기", "한국어 받아쓰기", "앞 시도", "선생님에게 한 말",
                "받은 자료", "자료 이름", "자료의 이름", "자료가 없", "이 지시", "지시문", "지시에 따라", "갈래 이름",
                "갈래로", "갈래를", "갈래가", "갈라 말", "말하지 않을게", "말하지 않겠", "학습자", "상관없는 말", "혼잣말")
+# Quotes inside Sohee's interpretation (spec talk-polish 2): asked for none, the model still quoted a sentence Ryan
+# suggested, and only the outer quote was stripped, leaving 「…요.'라고 해 봐요」. All go, apart from apostrophes inside
+# English words (don't, I’m); so does a stop before 라고 or 이라고, which the voice would cut a sentence at
+# (sentences.split) and read 「라고 해 봐요」 on its own.
+QUOTE_MARKS = str.maketrans("", "", "\"“”「」『』‘")
+LONE_APOSTROPHE = re.compile(r"(?<![A-Za-z])['’]|['’](?![A-Za-z])")
+# 라고 as a word, followed by what ends or carries on the quote (라고 해 봐요, 라고요, 라고했어요), not a word that only
+# starts with it (라고스, PR #89 review)
+STOP_BEFORE_RAGO = re.compile(r"(?<=[가-힣A-Za-z0-9])[.?!。]+\s*(?=(?:이)?라고(?:$|[\s.,?!]|[요했하해말들물는도만]))")
+
+
+def tidy_ko(text: str) -> str:
+    """One line of Korean for Sohee to read: one space between words, no quotes, no stop before 라고."""
+    text = LONE_APOSTROPHE.sub("", " ".join(text.split()).translate(QUOTE_MARKS))
+    return STOP_BEFORE_RAGO.sub("", text).strip()
+
+
 # where sentences.SentenceBuffer cuts for the voice, and also after a closing bracket or quote right after the mark
 # (「…뜻이에요.」 다시 …), so a dropped sentence does not take the next one with it (PR #62 review)
 SENTENCE_END = re.compile(r"(?<=[.?!])[」』)\]\"'”’]*\s+")
@@ -292,22 +309,27 @@ class Claude:
     # --- Sohee's interpretation -----------------------------------------------------------------
 
     async def interpret(self, frame: Frame, line: tuple[Speaker, str], before: tuple[Speaker, str] | None,
-                        after: tuple[Speaker, str] | None) -> str:
+                        after: tuple[Speaker, str] | None, speech: str | None = None) -> str:
         """Sohee's Korean for one line, on the quick model (spec korean-translation 3). The lines around it are
-        context, as the conversation went. The learner waits for it, so it fails fast."""
+        context, as the conversation went. `speech` is the speech level every line takes (a free talk's
+        `prompts.TALK_SPEECH`); without it the speaker's role picks one. The learner waits for it, so it fails
+        fast."""
         roles = {"ryan": frame.ryan_role_ko, "user": frame.user_role_ko}
 
         def said(l: tuple[Speaker, str] | None) -> dict | None:
             return None if l is None else {"말하는 사람": roles[l[0]], "text": l[1]}
 
-        body = json.dumps({"상황": frame.model_dump(), "앞 대사": said(before), "옮길 대사": said(line),
-                           "뒤 대사": said(after)}, ensure_ascii=False)
+        asked: dict = {"상황": frame.model_dump()}
+        if speech is not None:
+            asked["말투"] = speech
+        asked |= {"앞 대사": said(before), "옮길 대사": said(line), "뒤 대사": said(after)}
+        body = json.dumps(asked, ensure_ascii=False)
         t0 = time.perf_counter()
         for tries in range(1, INTERPRET_TRIES + 1):
             data = await self._json(self.quick, prompts.INTERPRET_SYSTEM, body, prompts.INTERPRET_SCHEMA, 300,
                                     live=True)
             raw = data.get("ko") if isinstance(data, dict) else None
-            ko = " ".join(raw.split()).strip(QUOTES).strip() if isinstance(raw, str) else ""
+            ko = tidy_ko(raw) if isinstance(raw, str) else ""
             if HANGUL.search(ko):
                 log.info("interpretation: %d tries, %.1fs", tries, time.perf_counter() - t0)
                 return ko

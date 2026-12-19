@@ -34,8 +34,14 @@ async def test_openers_keep_their_turn_across_a_restart(engine_factory):
 
 
 async def test_openers_wrap_after_the_last(talks):
-    made = [(await talks.create()).lines[0].text for _ in range(11)]
-    assert made[10] == TALK_OPENERS[0]
+    made = [(await talks.create()).lines[0].text for _ in range(len(TALK_OPENERS) + 1)]
+    assert made[-1] == TALK_OPENERS[0]
+
+
+async def test_opener_turn_kept_from_ten_openers_goes_on(engine, talks):
+    # the Mac may hold a turn number from when there were ten (spec talk-polish 3)
+    engine.store.save_talk(7)
+    assert (await talks.create()).lines[0].text == TALK_OPENERS[7 % len(TALK_OPENERS)]
 
 
 async def test_opener_sound_is_made_if_missing(talks, fake_voice):
@@ -281,6 +287,61 @@ async def test_korean_by_probability_without_hangul_stays_english(talks, engine,
     assert engine.load(rp.id).lines[1].kind == "turn"
 
 
+
+async def test_korean_by_probability_with_english_sounds_stays_english(talks, engine, speech_bytes, fake_whisper,
+                                                                       fake_claude):
+    # English said with a Korean accent: Korean by the probability, and Korean writes the English words by their sound
+    # (spec talk-polish 1). The English transcript is what was said
+    fake_whisper.by_lang = {"en": "I went to the market.", "ko": "아이 웬트 투 더 마켓"}
+    fake_whisper.korean_p = 0.999
+    rp = await talks.create()
+    ev = await run(talks, rp.id, speech_bytes)
+    assert fake_whisper.langs == ["en", "ko"]
+    assert ev[0] == {"type": "heard", "text": "I went to the market.", "n": 1, "idx": 1, "korean": False}
+    assert engine.load(rp.id).lines[1].kind == "turn"
+    assert fake_claude.talk_calls[-1][-1]["content"] == "I went to the market."
+
+
+async def test_korean_by_probability_with_a_korean_dish_stays_english(talks, engine, speech_bytes, fake_whisper):
+    fake_whisper.by_lang = {"en": "I ate gamjatang for lunch.", "ko": "I ate 감자탕 for lunch."}
+    fake_whisper.korean_p = 0.99
+    rp = await talks.create()
+    ev = await run(talks, rp.id, speech_bytes)
+    assert ev[0] == {"type": "heard", "text": "I ate gamjatang for lunch.", "n": 1, "idx": 1, "korean": False}
+    assert engine.load(rp.id).lines[1].kind == "turn"
+
+
+async def test_korean_whisper_wrote_in_latin_stays_korean(talks, engine, speech_bytes, fake_whisper, fake_claude):
+    # the same sounds, but no English words: Korean said, romanized instead of translated (final review)
+    fake_whisper.by_lang = {"en": "Jal moreugesseoyo.", "ko": "잘 모르겠어요."}
+    fake_whisper.korean_p = 0.99
+    rp = await talks.create()
+    ev = await run(talks, rp.id, speech_bytes)
+    assert ev[0] == {"type": "heard", "text": "잘 모르겠어요.", "n": 1, "idx": 1, "korean": True}
+    assert engine.load(rp.id).lines[1].kind == "ask"
+    assert fake_claude.talk_calls[-1][-1]["content"] == TALK_KOREAN + "잘 모르겠어요."
+
+
+async def test_hangul_in_the_english_transcript_is_not_compared(talks, engine, speech_bytes, fake_whisper):
+    # whisper kept both languages as said: a Korean turn as before, whatever the sounds
+    fake_whisper.by_lang = {"en": "오늘은 그냥 I just relaxed", "ko": "오늘은 그냥 I just relaxed"}
+    fake_whisper.korean_p = 0.99
+    rp = await talks.create()
+    ev = await run(talks, rp.id, speech_bytes)
+    assert ev[0]["korean"] is True and engine.load(rp.id).lines[1].kind == "ask"
+
+
+async def test_free_talk_is_interpreted_in_haeyo(talks, engine, speech_bytes, fake_claude):
+    # the talk's frame gives no speech level, so lines switched between levels (spec talk-polish 2)
+    from je_server.prompts import TALK_SPEECH
+
+    rp = await talks.create()
+    await run(talks, rp.id, speech_bytes)
+    for idx in (0, 1, 2):
+        await engine.ko(rp.id, idx)
+    assert TALK_SPEECH == "해요체"
+    assert [c["speech"] for c in fake_claude.interpret_calls] == [TALK_SPEECH] * 3
+
 async def test_claude_down_mid_reply_keeps_my_turn_only(talks, engine, speech_bytes, fake_whisper, fake_claude):
     rp = await talks.create()
     fake_claude.talk_fail_after = 1
@@ -467,8 +528,19 @@ async def test_turn_log_has_times_and_counts_only(talks, speech_bytes, fake_whis
     fake_whisper.korean_p = 0.25
     rp = await talks.create()
     await run(talks, rp.id, speech_bytes)
-    assert f"talk {rp.id}/1 n=1 korean=False korean_p=0.250 " in caplog.text
+    assert f"talk {rp.id}/1 n=1 korean=False korean_p=0.250 same_sound=- known=- " in caplog.text
     assert fake_whisper.text not in caplog.text and not [s for s in REPLY if s in caplog.text]
+
+
+async def test_turn_log_has_the_same_sound_share_when_compared(talks, speech_bytes, fake_whisper, caplog):
+    # numbers only: neither transcript (REVIEW.md 「녹음 처리」)
+    caplog.set_level(logging.INFO, logger="je_server")
+    fake_whisper.by_lang = {"en": "How do you say I went to the river?", "ko": "강가에 갔다는 말은 어떻게 해요?"}
+    fake_whisper.korean_p = 0.995
+    rp = await talks.create()
+    await run(talks, rp.id, speech_bytes)
+    assert re.search(rf"talk {rp.id}/1 n=1 korean=True korean_p=0.995 same_sound=0\.\d\d known=\d\.\d\d ", caplog.text)
+    assert not [t for t in fake_whisper.by_lang.values() if t in caplog.text]
 
 
 # --- ending a talk (spec free-talk-design 6, 7) ------------------------------------------------------------------

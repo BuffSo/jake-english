@@ -40,20 +40,16 @@ SOHEE_PHRASES: dict[str, str] = {
     "hint_full": "이렇게 말해 봐요.",
 }
 
-# Ryan's first question in a free talk (spec free-talk-design 2): a light everyday question, no Korean introduction,
-# taken in turn, not at random. The turn of the next one is kept in the Mac's records folder (`Store.load_talk`), so a
-# restart goes on from where it was. Made up: no real people or places.
+# Ryan's first question in a free talk: what the learner wants to talk about (spec
+# docs/superpowers/specs/2026-12-01-talk-polish-design.md 3, the user: a fixed everyday question missed what the learner
+# wanted to talk about). Four of the same meaning, so it does not sound like a recording (AI), taken in turn, not at
+# random. The turn of the next one is kept in the Mac's records folder (`Store.load_talk`), so a restart goes on from
+# where it was; a turn kept from the ten everyday questions before goes on by its remainder.
 TALK_OPENERS: tuple[str, ...] = (
-    "Hi! What did you do today?",
-    "What did you have for lunch today?",
-    "Do you have any plans for this weekend?",
-    "What have you been enjoying lately?",
-    "How was your morning?",
-    "What did you do last weekend?",
-    "Are you a morning person or a night person?",
-    "What do you usually do after work?",
-    "Have you watched anything good recently?",
-    "What's the weather like where you are today?",
+    "Hi! What would you like to talk about today?",
+    "Hey! What do you feel like talking about today?",
+    "Hi there! Is there anything you'd like to talk about?",
+    "Hello! What's on your mind today? We can talk about anything.",
 )
 
 # Ryan's shadowing tip: one of these, in turn, said after the question on the day's first start, voice only (spec

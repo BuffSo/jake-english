@@ -23,6 +23,7 @@ import anthropic  # noqa: E402
 
 from je_server.claude import QUICKS, WRITERS, Claude  # noqa: E402
 from je_server.config import load_settings  # noqa: E402
+from je_server.phrases import TALK_OPENERS  # noqa: E402  (the first questions that ship)
 from je_server.prompts import TALK_ECHO, TALK_KOREAN, TALK_START, TALK_SYSTEM  # noqa: E402  (the prompt that ships)
 from je_server.sentences import SentenceBuffer  # noqa: E402
 
@@ -70,6 +71,19 @@ KOREAN_CASES: list[tuple[str, list[str]]] = [
     ("ko: don't know", ["Are you a morning person or a night person?", K + "모르겠어요."]),
     ("ko: mixed", ["What did you do this morning?", K + "I went to the 시장 시장이 영어로 뭐지?"]),
 ]
+# the first question asks what to talk about (spec talk-polish 3): with no topic, Ryan offers two or three easy ones
+# (counted with `offers`); asked to choose, or still none after that, he picks one; a topic named, he follows it
+O = TALK_OPENERS
+OFFER = "No worries! We could talk about food, your weekend, or work. Which one sounds good?"
+TOPIC_CASES: list[tuple[str, list[str]]] = [
+    ("topic: none", [O[0], "I don't know."]),
+    ("topic: none in Korean", [O[1], K + "잘 모르겠어요. 아무거나 좋아요."]),
+    ("topic: anything", [O[2], "Anything is fine."]),
+    ("topic: you pick", [O[3], "You choose, please."]),
+    ("topic: still none", [O[0], "I don't know.", OFFER, "Hmm, I'm not sure."]),
+    ("topic: named", [O[0], "I want to talk about my new job."]),
+]
+OFFERS_TOPICS = {"topic: none", "topic: none in Korean", "topic: anything"}
 # (name, turns, a regex of the right forms of the learner's own mistaken words). A recast counts only when the reply
 # uses such a form; the regexes are anchored to the learner's object ("you went") so that Ryan's own story
 # ("I went shopping too") is not counted. Each case is asked twice: with and without the echo mark.
@@ -105,6 +119,11 @@ def messages(turns: list[str], echo: bool = False) -> list[dict]:
 def recasts(text: str, pattern: str | None) -> bool:
     """Whether the reply used a right form of the learner's own mistaken words (`pattern`; None: no mistake)."""
     return bool(pattern) and bool(re.search(pattern, text, re.I))
+
+
+def offers(text: str) -> bool:
+    """Whether the reply offers topics to choose from: a list joined by "or" and a question."""
+    return bool(re.search(r"\w+,? or \w+", text)) and "?" in text
 
 
 def answers_back(text: str) -> bool:
@@ -154,9 +173,9 @@ async def ask(client, model: dict, turns: list[str], echo: bool = False) -> dict
 
 
 def all_cases() -> list[tuple[str, list[str], bool, str | None]]:
-    """(name, turns, echo, recast pattern) in the order they are asked: the plain cases, the Korean turns, then each
-    mistake case without and with the echo mark."""
-    out = [(n, t, False, None) for n, t in CASES + KOREAN_CASES]
+    """(name, turns, echo, recast pattern) in the order they are asked: the plain cases, the Korean turns, the
+    no-topic answers to the first question, then each mistake case without and with the echo mark."""
+    out = [(n, t, False, None) for n, t in CASES + KOREAN_CASES + TOPIC_CASES]
     for n, t, pattern in MISTAKES:
         out += [(n, t, False, pattern), (n + " +echo", t, True, pattern)]
     return out
@@ -172,7 +191,8 @@ async def main() -> None:
     cases = [cases[args.only - 1]] if args.only else cases
     stats = {m: {"first_text": [], "first_sentence": [], "cost": 0.0, "flagged": 0, "korean": 0, "n": 0,
                  "recast": {False: [0, 0], True: [0, 0]},  # recast[echo] = [recasts, mistake runs]
-                 "answered": [0, 0]} for m in MODELS}  # [answered, asked-back runs]
+                 "answered": [0, 0],  # [answered, asked-back runs]
+                 "offered": [0, 0]} for m in MODELS}  # [offered topics, no-topic runs]
     for c, (name, turns, echo, pattern) in enumerate(cases):
         print(f"\n## {name}: ...{turns[-1]}")
         for run in range(args.runs):
@@ -198,6 +218,11 @@ async def main() -> None:
                     if answers_back(r["text"]):
                         s["answered"][0] += 1
                         mark = " <answered>"
+                if name in OFFERS_TOPICS:
+                    s["offered"][1] += 1
+                    if offers(r["text"]):
+                        s["offered"][0] += 1
+                        mark = " <offered>"
                 print(f"  {m:6} {r['first_sentence']:.2f}s  {r['text']}{mark}" + (f"   [{', '.join(f)}]" if f else ""))
     print("\nmodel: first text / first sentence (median), replies flagged, Korean in a reply, cost")
     for m, s in stats.items():
@@ -210,6 +235,9 @@ async def main() -> None:
     print("Ryan answered a misheard question back")
     for m, s in stats.items():
         print(f"  {m}: {s['answered'][0]}/{s['answered'][1]}")
+    print("Ryan offered topics to choose from when the learner had none")
+    for m, s in stats.items():
+        print(f"  {m}: {s['offered'][0]}/{s['offered'][1]}")
 
 
 if __name__ == "__main__":
