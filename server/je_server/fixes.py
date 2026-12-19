@@ -36,7 +36,7 @@ class Found:
 
 @dataclass(frozen=True)
 class Helped:
-    """My English turn said from Sohee's full sentence: the sentence, what was heard and the Mac's points."""
+    """My English turn said from a full sentence Sohee or Ryan gave me: the sentence, what was heard and the Mac's points."""
 
     given: str
     heard: str
@@ -93,7 +93,8 @@ def _helped(items: list[dict], helped: dict[int, Helped]) -> list[Found]:
 
 def check(items: list[dict], turns: dict[int, str], helped: dict[int, Helped] | None = None) -> list[Found]:
     """Keep the items that hold up. `turns` is my English turns: line number to what was heard. `helped` is my turns
-    said from Sohee's full sentence, kept out of `turns` (`talk.fix_input`): they come after my own, in turn order."""
+    said from a full sentence Sohee or Ryan gave me, kept out of `turns` (`talk.fix_input`): they come after my
+    own, in turn order."""
     seen: set[int] = set()
     kept: list[Found] = []
     for it in items:

@@ -940,6 +940,7 @@ def test_hint_prompt_and_schema_ask_for_the_three_parts():
     assert prompts.HINT_SCHEMA["properties"]["starters"] == {"type": "array", "items": {"type": "string"}}
     for key in ("meaning_ko", "starters", "full", "소희 찬스"):
         assert key in prompts.HINT_SYSTEM
+    assert ">>" in prompts.HINT_SYSTEM  # Ryan's sentence to say, as `hints.conversation` sends it
 
 
 async def test_fixes_sends_the_helped_turns_with_the_talk():

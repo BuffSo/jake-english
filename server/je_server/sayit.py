@@ -9,6 +9,7 @@ from .prompts import TALK_SAY
 from .sentences import NewSentence
 
 HANGUL = re.compile(r"[가-힣]")
+LATIN = re.compile(r"[A-Za-z]")
 EXTRA = re.compile(rf"\s*{re.escape(TALK_SAY)}\s*")
 
 
@@ -81,12 +82,14 @@ async def split_say(pieces: AsyncIterator[str], found: SayFound) -> AsyncIterato
             yield NewSentence(out) if starts else out
     if held:  # the stream ended with a lone `>`: not a marker
         if found.marked:
+            starts = first_after
             out = after(held)
             if out:
-                yield out
+                yield NewSentence(out) if starts else out
         else:
             lead += held
             yield held
     found.lead = lead.strip()
     say = said.strip()
-    found.say = say if say and not HANGUL.search(say) else None
+    # no letters to say (a stray `>`) is no sentence either
+    found.say = say if say and LATIN.search(say) and not HANGUL.search(say) else None

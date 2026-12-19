@@ -82,12 +82,6 @@ def live(rp: Roleplay) -> list[ScriptLine]:
     return [line for line in rp.lines if not line.dropped]
 
 
-def last_live(rp: Roleplay) -> ScriptLine | None:
-    """The last line not dropped."""
-    lines = live(rp)
-    return lines[-1] if lines else None
-
-
 def ryan_turn_end(rp: Roleplay) -> ScriptLine | None:
     """The last line not dropped, my `say` lines aside: a sentence Ryan gave me to say goes with his reply before it
     (spec talk-say-it 2), so that reply is where the talk stands."""
@@ -146,9 +140,10 @@ def messages(rp: Roleplay) -> list[dict]:
 
 def fix_input(rp: Roleplay) -> tuple[list[dict], dict[int, str], dict[int, fixes.Helped]]:
     """What Claude is given to pick the fixes (spec 7): Ryan's English replies and my English turns with their line
-    numbers, as heard; my own English turns by line number for `fixes.check`; and my turns said from Sohee's full
-    sentence by line number, apart from those (spec 7 「고르는 차례」), only those with the Mac's points: one heard as
-    the sentence has nothing to fix. Those helped turns are marked `"도움 받은 차례": true` in the talk (all of them,
+    numbers, as heard; my own English turns by line number for `fixes.check`, leaving out a turn that came right after
+    a sentence Ryan gave me to say (marked `"문장을 받은 차례"` in the talk: it is compared with his sentence, not
+    picked); and my turns said from Sohee's full sentence by line number, apart from those (spec 7 「고르는 차례」),
+    only those with the Mac's points: one heard as the sentence has nothing to fix. Those helped turns are marked `"도움 받은 차례": true` in the talk (all of them,
     with points or not), so Claude does not spend one of its own three picks on one (the Mac would drop it). My Korean
     turns and old records' `help` lines are left out (spec 7 「고치지 않는 것」)."""
     conversation: list[dict] = []
@@ -519,6 +514,9 @@ class Talks:
                 # no sentence to say (empty, Korean) stays on his reply (spec talk-say-it 2). The parts are the
                 # sentences `speak` voiced, cut at the marker, so 「🔊 듣기」 and a cut-off count use the same ones
                 rest = _voiced(said, cut)[1] if found.say is None else ""
+                if not found.lead and found.say is None and not rest.strip():
+                    # only a marker (`>>`): an empty reply line would fail every later request to Claude
+                    raise ClaudeUnavailable("empty")
                 parts = voiced(found.lead) + voiced(rest)
                 say = None
                 if found.say is not None:

@@ -90,3 +90,17 @@ async def test_blank_line_before_the_marker_is_trimmed():
         assert found.lead == "Oh, a park! Tell me like this.", pieces
         assert found.say == "I walk in the park.", pieces
         assert "".join(out).split()[-5:] == ["I", "walk", "in", "the", "park."], pieces
+
+
+async def test_stray_gt_after_marker_is_a_new_sentence_and_no_say():
+    # `>> >`: the lone `>` held back at the end is the first piece after the marker, so the voice cuts there; with no
+    # letters in it there is no sentence to say
+    out, found = await run(["Try it.\n>> ", ">"])
+    assert [p for p in out if isinstance(p, NewSentence)] == [" >"]
+    assert "".join(out) == "Try it. >" and found.lead == "Try it."
+    assert found.say is None and found.marked is True
+
+
+async def test_say_without_latin_letters_is_none():
+    _, found = await run(["Try it.\n>> 123 !"])
+    assert found.say is None

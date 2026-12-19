@@ -395,7 +395,7 @@ async def test_claude_down_mid_reply_frees_the_talk_at_the_error(talks, engine, 
     assert [(l.speaker, l.kind) for l in engine.load(rp.id).lines] == [("ryan", "reply"), ("user", "turn")]
 
 
-@pytest.mark.parametrize("pieces", [[], ["  "]])
+@pytest.mark.parametrize("pieces", [[], ["  "], [">>"], ["\n>> ", "  "]])
 async def test_a_reply_without_text_is_claude_down(talks, engine, speech_bytes, fake_claude, pieces):
     fake_claude.talk_pieces = pieces
     rp = await talks.create()
