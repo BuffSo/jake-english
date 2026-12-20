@@ -16,11 +16,16 @@
 // turn and smaller once past. Its 🔊 is his English model, its three lines come as his line's do, its ☆ is the saved
 // store's toggle as on the fixes screen; 「다시 듣기」 on his bubble plays his reply then the sentence (`replaySounds`).
 //
+// Subtitles (spec talk-subtitle-remember): a new Ryan bubble opens or hides its words as 「자막 보기」 / 「자막 접기」 was
+// last chosen, hidden until one is made (`ui/subtitlePref.ts`, a file on the phone). The state goes in before the
+// bubble is drawn (`withNewBubbles`); a tap flips that bubble and remembers it, the others stay (`tapSub`). While Ryan
+// speaks the words stay hidden either way, so I listen first (free-talk-design 9).
+//
 // The bubbles are the roleplay's, copies of `RoleplayScreen`'s parts: its `styles` (bubble,
 // ryan, user, feedback, ryanOpen, userOpen, ryanText, plainText, links, link, hint, micHint, count and the frame) and
 // the bubble handlers `playFromBubble`, `toggleThree` (here `toggleNotes`), `toggleKo`, `toggleBubble`, `ryanBubble` and
 // `myBubble`. They move into one place with the recording wiring (docs/todo 20261108_44_todo_roleplay_use_usemic.md).
-import { Fragment, useEffect, useReducer, useRef, useState, type ComponentRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { api } from "../api";
@@ -43,6 +48,7 @@ import {
   type Chances,
   type SoheeChance,
 } from "../flow/soheeChance";
+import { tapSub, withNewBubbles } from "../flow/subtitles";
 import {
   canEnd,
   canSpeak,
@@ -76,6 +82,7 @@ import { SayBox } from "../ui/SayBox";
 import { SoheeChanceButton } from "../ui/SoheeChanceButton";
 import { SoheeHint } from "../ui/SoheeHint";
 import { SpeakingBars } from "../ui/SpeakingBars";
+import { subtitlePref } from "../ui/subtitlePref";
 import { SoonEnds, StopButton } from "../ui/StopButton";
 import { ThreeLineView } from "../ui/ThreeLine";
 import { koTag, useInterpret } from "../ui/useInterpret";
@@ -120,8 +127,19 @@ export function TalkScreen({ sounds, sohee, onHome }: Props) {
   // past bubbles show only what was said; one opens its buttons on a tap, by line (spec 2, review-practice 8)
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [threes, setThrees] = useState<Record<number, ThreeLine | "loading">>({});
-  // which Ryan bubbles show their English words: closed for a new bubble, opened per bubble with 「자막 보기」
+  // which Ryan bubbles show their English words: a new bubble as last chosen (hidden at first), then per bubble. The
+  // ref is set with the state, so the second tap of a double tap reads the first one's result (as `koOpenNow`).
   const [subOpen, setSubOpen] = useState<Record<number, boolean>>({});
+  const subOpenNow = useRef(subOpen);
+  function setSub(next: Record<number, boolean>) {
+    subOpenNow.current = next;
+    setSubOpen(next);
+  }
+  // a Ryan bubble takes the remembered choice before it is drawn, so it never shows the other state first
+  useLayoutEffect(() => {
+    const next = withNewBubbles(subOpenNow.current, s.bubbles, subtitlePref.on());
+    if (next !== subOpenNow.current) setSub(next);
+  }, [s.bubbles]);
   const [notesOpen, setNotesOpen] = useState<Record<number, boolean>>({});
   // one request for a line's three lines at a time: the second tap of a double tap reads the state from before the
   // first one's redraw (as Sohee's full sentence, `hintNotesGates`)
@@ -412,10 +430,12 @@ export function TalkScreen({ sounds, sohee, onHome }: Props) {
     setOpenRow(next);
   }
 
-  // 「자막 보기」 / 「자막 접기」 on one bubble; the reading notes fold with the words, and a past bubble's own row
-  // closing leaves its subtitles as they are
+  // 「자막 보기」 / 「자막 접기」 on one bubble, remembered for the bubbles to come (the others on screen stay); the
+  // reading notes fold with the words, and a past bubble's own row closing leaves its subtitles as they are
   function toggleSub(idx: number) {
-    setSubOpen((o) => ({ ...o, [idx]: !o[idx] }));
+    const { open, remember } = tapSub(subOpenNow.current, idx);
+    setSub(open);
+    void subtitlePref.set(remember);
   }
 
   // A tap on Sohee's Korean: her voice again, under the rule of a bubble's 🔊 (my turn only, stopping what plays)

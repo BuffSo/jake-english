@@ -17,6 +17,7 @@ import { SituationScreen } from "./src/screens/SituationScreen";
 import { TalkScreen } from "./src/screens/TalkScreen";
 import { laterPictures } from "./src/ui/faces";
 import { Preload } from "./src/ui/Preload";
+import { subtitlePref } from "./src/ui/subtitlePref";
 import { ThinkingFaces } from "./src/ui/ThinkingFace";
 import { colors } from "./src/ui/theme";
 import { SavedProvider } from "./src/ui/useSaved";
@@ -33,6 +34,9 @@ export default function App() {
     setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true }).catch(() => {});
     // the start, end and cancel cues, made once so a tap does not wait for them (spec record-feedback 1)
     prepareCues();
+    // the free talk's remembered subtitle choice (spec talk-subtitle-remember); Ryan's first bubble waits for the Mac,
+    // so it is read by then, and a bubble that comes sooner is hidden
+    void subtitlePref.load();
   }, []);
 
   let screen;
