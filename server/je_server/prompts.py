@@ -26,6 +26,7 @@ FIX_SCHEMA = _obj({"items": {"type": "array", "items": _obj({
     "sound": _obj({"heard": STR, "meant": STR, "say_ko": STR})})}})
 HINT_SCHEMA = _obj({"meaning_ko": STR, "starters": {"type": "array", "items": STR}, "full": STR})
 
+# spec scene-twist 1, 2: one small problem in errand scenes (the Errands rules below)
 SCRIPT_SYSTEM = """\
 You write short roleplay scripts for a Korean adult who is practicing spoken English.
 Ryan plays the other person in the situation and speaks natural American English. The learner plays themself.
@@ -47,6 +48,21 @@ Rules:
   exit numbers, street addresses, opening hours, or menu items and prices you are not sure of. For a real place,
   use only what is widely known, and keep directions simple (the subway line and the station). Small amounts the
   talk needs, such as the total for an order, may be made up.
+- Errands: a situation where someone gets a service or help to get something done (a shop, restaurant, hotel,
+  station, clinic or office counter), whether the learner is the customer or the one helping a foreigner. An
+  interview, a meeting, a presentation or a talk with someone the learner knows is not an errand.
+- In an errand, put in one small problem, never two. If the situation names a problem, use it. Otherwise pick
+  one thing that happens right there: the seat or time is taken, the item is sold out, the order comes out
+  wrong, the room is not ready yet, the card does not work. Make it from the moment,
+  never a fact about a real place (construction, a line that is down, a day off, opening hours, prices).
+- Who raises the problem fits the situation: Ryan says a table is full or an item is sold out; the learner
+  says the order came out wrong. The learner's 3 lines usually go: the errand itself, a polite request or
+  question that solves the problem, then accepting the fix and closing.
+- Keep it light: nobody argues or gets angry, and the talk ends solved. The learner's solving line follows the
+  facts rule above. When the learner is the helper, prefer a fix that needs no facts (asking staff together,
+  going along, suggesting a taxi) over one that does.
+- No problem in greetings and small talk. No problem either when the situation asks for none (for example
+  "문제 없이" or "just a plain talk").
 - The frame is in Korean: title_ko (a short title), user_role_ko (who the learner is), ryan_role_ko (who Ryan is),
   place_ko (where), goal_ko (what the learner is trying to do).
 """

@@ -380,6 +380,18 @@ def test_script_prompts_end_on_the_learner_when_ryan_would_only_echo():
     assert "only echo" in system and "end on the learner's line" in system
 
 
+def test_script_prompt_puts_one_problem_in_errands_only():
+    # spec scene-twist 1, 2: one small problem in errand scenes, none in greetings and small talk or when the
+    # situation asks for none; made from the moment, never a made-up fact about a real place
+    from je_server import prompts
+
+    s = prompts.SCRIPT_SYSTEM
+    assert "one small problem" in s and "errand" in s
+    assert "small talk" in s and "문제 없이" in s
+    assert "interview" in s  # not an errand
+    assert "never a fact about a real place" in s
+
+
 async def test_recommend_stays_in_the_topic():
     fake = FakeAnthropic([json.dumps({"request_ko": "명동에서 환전소를 묻는 상황을 골라 봤어요."})])
     await Claude(fake).recommend(["관광객이 길을 묻는다."], [], get("tourist"), "상황을 골라 봤어요.")
