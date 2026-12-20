@@ -8,7 +8,7 @@ import pytest
 from fakes import (FakeAnthropic, connection_error, refusal_response, script_json, three_json,
                    three_json_with_wrong_stress)
 from je_server import fixes, prompts
-from je_server.claude import JAKE_ENDINGS, LIVE_OPTIONS, WRITERS, Claude, ClaudeUnavailable, pick_ending
+from je_server.claude import JAKE_ENDINGS, LIVE_OPTIONS, WRITERS, Claude, ClaudeUnavailable, pick_ending, strip_endings
 from je_server.threeline import check
 from je_server.topics import get
 
@@ -378,6 +378,19 @@ def test_script_prompts_end_on_the_learner_when_ryan_would_only_echo():
 
     system = prompts.SCRIPT_SYSTEM
     assert "only echo" in system and "end on the learner's line" in system
+
+
+def test_script_prompt_puts_one_problem_in_errands_only():
+    # spec scene-twist 1, 2: one small problem in errand scenes, none in greetings and small talk or when the
+    # situation asks for none; made from the moment, never a made-up fact about a real place
+    from je_server import prompts
+
+    s = prompts.SCRIPT_SYSTEM
+    assert "one small problem" in s and "errand" in s
+    assert "small talk" in s and "문제 없이" in s
+    assert "interview" in s  # not an errand
+    assert "never a fact about a real place" in s
+    assert "no doses" in s  # no made-up medical instructions
 
 
 async def test_recommend_stays_in_the_topic():
@@ -1028,3 +1041,24 @@ async def test_chunks_bad_json_gives_nones():
     assert await Claude(fake).chunks([{"sentence": "A b c.", "said": None}, {"sentence": "D e f.", "said": None}]) == [None, None]
     fake = FakeAnthropic([json.dumps({"items": "no"})])
     assert await Claude(fake).chunks([{"sentence": "A b c.", "said": None}]) == [None]
+
+
+def test_recommend_prompt_names_the_problem_of_an_errand():
+    from je_server import prompts
+
+    s = prompts.RECOMMEND_SYSTEM
+    assert "one small problem" in s and "small talk" in s and "never a fact about a real place" in s
+
+
+def test_ending_swap_keeps_a_twist_with_two_situation_words():
+    # a twist may put 상황 inside the situation; only the tail after the last one is the ending
+    text = "식당에 갔는데 원하는 시간이 꽉 찬 상황에서 다른 시간을 묻는 상황을 추천해요."
+    # strip_endings drops the last 상황 too: the server puts it back with the ending
+    assert strip_endings(text) == "식당에 갔는데 원하는 시간이 꽉 찬 상황에서 다른 시간을 묻는"
+
+
+def test_recommend_prompt_keeps_the_sentence_short_and_without_a_greeting():
+    from je_server import prompts
+
+    s = prompts.RECOMMEND_SYSTEM
+    assert "one place and one problem" in s and "Never open the sentence with a greeting" in s

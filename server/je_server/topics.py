@@ -223,7 +223,8 @@ TOPICS: tuple[Topic, ...] = (
         scenes_en=("The learner is traveling in the United States: ordering at a cafe or a fast-food place, checking "
                    "in at a hotel, asking the way, shopping at a mall, and so on. Use real places, shops and menus, "
                    "for example in New York or Hawaii."),
-        example_ko="뉴욕 지하철역에서 역무원에게 표 사는 법을 묻는 상황",
+        # spec scene-twist 3: the example pulls Jake toward its kind, so an errand example carries one small problem
+        example_ko="뉴욕 지하철역에서 카드가 개찰구에서 찍히지 않아 역무원에게 묻는 상황",
         placeholder_ko="예: 공항에서 짐이 안 나와 직원에게 묻는 상황",
         first=None,
         picks=(
@@ -324,6 +325,64 @@ TOPICS: tuple[Topic, ...] = (
                     "제이크요. 감사합니다!"),
                    ("ryan", "Great, we'll call you when your table is ready.",
                     "네, 자리가 나면 불러 드릴게요."))),
+            # twist scenes (spec scene-twist 4, 2026-12-20): the plan goes wrong and the learner works around it.
+            # Only the city is named: no shop, so no fact to check on the web. The 3 p.m. check-in and the name Park
+            # are small made-up values (REVIEW.md 「목록 대본의 사실」)
+            _pick("u-hotel-early", "샌프란시스코 호텔, 방이 아직 준비 안 됨",
+                  "미국 샌프란시스코의 호텔에 체크인 시간보다 일찍 도착했다. 박(Park)이라는 이름으로 예약했다. 방이 "
+                  "아직 준비되지 않았고 체크인은 오후 3시부터다. 방이 준비될 때까지 프런트에 짐을 맡기고, 직원은 방이 "
+                  "준비되면 문자로 알려 준다고 한다. 나는 그동안 점심을 먹으러 간다.", "user",
+                  ("샌프란시스코에 여행 온 한국 사람", "호텔 프런트 직원", "샌프란시스코의 호텔 프런트",
+                   "방이 준비될 때까지 짐을 맡기기"),
+                  (("user", "Hi, I'm here to check in. The room is under Park.",
+                    "안녕하세요, 체크인하려고요. 박으로 예약했어요."),
+                   ("ryan", "I'm sorry, your room isn't ready yet. Check-in starts at 3 p.m.",
+                    "죄송하지만 방이 아직 준비되지 않았어요. 체크인은 오후 3시부터예요."),
+                   ("user", "Oh, okay. Could you keep my bags until then?",
+                    "아, 알겠어요. 그때까지 짐을 맡아 주실 수 있을까요?"),
+                   ("ryan", "Of course. I'll text you as soon as your room is ready.",
+                    "그럼요. 방이 준비되는 대로 문자로 알려 드릴게요."),
+                   ("user", "Perfect, thank you. I'll go grab some lunch.",
+                    "좋아요, 감사합니다. 점심 먹고 올게요."))),
+            # the wrong drink is the learner's to point out, so Ryan opens by calling the name and the learner raises
+            # it (spec scene-twist 1). The name Jake is the orderer, as in the waitlist scene above
+            _pick("u-cafe-wrong-drink", "시애틀 카페에서 주문과 다른 음료가 나옴",
+                  "미국 시애틀의 카페에서 따뜻한 바닐라 라테를 주문했다. 직원이 아이스 바닐라 라테를 내놓으며 내 "
+                  "이름(제이크)을 부른다. 따뜻한 것을 시켰다고 말하자 직원이 사과하고 따뜻한 것으로 새로 만들어 준다.",
+                  "ryan",
+                  ("시애틀에 여행 온 한국 사람", "카페 직원", "시애틀의 카페",
+                   "주문과 다르게 나온 음료를 바꿔 달라고 말하기"),
+                  (("ryan", "One iced vanilla latte for Jake!",
+                    "아이스 바닐라 라테, 제이크 님!"),
+                   ("user", "Sorry, I think I ordered mine hot, not iced.",
+                    "죄송한데, 저는 아이스 말고 따뜻한 걸로 시킨 것 같아요."),
+                   ("ryan", "Oh, my mistake. I'll make you a hot one right away.",
+                    "아, 제 실수예요. 바로 따뜻한 걸로 만들어 드릴게요."),
+                   ("user", "Thanks. No rush.",
+                    "고마워요. 천천히 하셔도 돼요."),
+                   ("ryan", "Here you go, one hot vanilla latte. Sorry about that!",
+                    "여기 있어요, 따뜻한 바닐라 라테요. 죄송해요!"),
+                   ("user", "No problem. Thank you!",
+                    "괜찮아요. 고마워요!"))),
+            # the shirt bought "yesterday" is only in the description; the script need not say all of it. The sizes and
+            # colors (large, navy, gray) are small made-up values: the shop has no name
+            _pick("u-shirt-exchange", "시카고 옷 가게에서 바꿀 사이즈가 없음",
+                  "미국 시카고의 옷 가게에서 어제 산 셔츠를 라지 사이즈로 바꾸려 한다. 그 색은 라지가 다 나갔고, 남색과 "
+                  "회색은 라지가 있다. 남색 라지로 바꾼다.", "user",
+                  ("시카고에 여행 온 한국 사람", "옷 가게 점원", "시카고의 옷 가게",
+                   "어제 산 셔츠를 다른 사이즈로 바꾸기"),
+                  (("user", "Hi, can I exchange this shirt for a large?",
+                    "안녕하세요, 이 셔츠를 라지로 바꿀 수 있을까요?"),
+                   ("ryan", "Let me check. Sorry, we're out of large in this color.",
+                    "확인해 볼게요. 죄송하지만 이 색은 라지가 다 나갔어요."),
+                   ("user", "Oh no. Do you have it in another color?",
+                    "아, 이런. 다른 색으로는 있어요?"),
+                   ("ryan", "Yes, we have a large in navy or gray.",
+                    "네, 남색이나 회색은 라지가 있어요."),
+                   ("user", "I'll take the navy one, then.",
+                    "그럼 남색으로 할게요."),
+                   ("ryan", "Sure, here you go. You're all set!",
+                    "네, 여기 있어요. 다 됐습니다!"))),
         ),
     ),
     Topic(
@@ -333,7 +392,8 @@ TOPICS: tuple[Topic, ...] = (
         scenes_en=("Any real moment in daily life where the learner must speak English, other than talking in Korea "
                    "with a foreigner they have never met (asking for help or chatting) or traveling in the United "
                    "States."),
-        example_ko="외국 회사에 전화해서 주문한 물건이 언제 오는지 묻는 상황",
+        # spec scene-twist 3: same as the usa example
+        example_ko="외국 회사에 전화해서 주문한 물건이 아직 오지 않았다고 말하는 상황",
         placeholder_ko="예: 외국 회사에 전화해 주문을 확인하는 상황",
         first=None,
     ),
