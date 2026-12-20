@@ -75,10 +75,11 @@ superpowers의 작업 기록(`.superpowers/sdd/`)은 마지막 리뷰가 끝나�
 
 ### 세션과 worktree: 오르카로 나눈다 (2026-11-05 결정)
 
-사용자는 오르카에서 세션을 본다. 오르카는 대화 카드를 탭을 연 폴더 밑에 둔다. 한 세션이 원래 폴더에서 시작해 worktree로 옮겨 가서 일하면, 카드는 main 밑에 있는데 작업은 다른 폴더에서 일어나 어긋난다(2026-11-04 PRD 작업에서 겪었다). 그래서 세션을 둘로 나눈다.
+사용자는 오르카에서 세션을 본다. 오르카는 대화 카드를 탭을 연 폴더의 줄에 둔다. 한 세션이 원래 폴더에서 시작해 worktree로 옮겨 가서 일하면, 카드는 main 줄에 있는데 작업은 다른 폴더에서 일어나 어긋난다(2026-11-04 PRD 작업에서 겪었다). 그래서 세션을 둘로 나눈다.
 
 - **main 세션:** 원래 폴더에서 무엇을 할지 의논하고 정한다. 파일을 고치는 일은 하지 않는다(「작은 문서 커밋」은 예외). 할 일이 정해지면 오르카로 worktree와 새 세션을 함께 띄운다.
-  - 명령: `orca worktree create --name <영어-주제> --branch <type>/<영어-주제> --no-parent --agent claude --prompt "<넘길 글>"`
+  - 명령: `orca worktree create --name <영어-주제> --branch <type>/<영어-주제> --parent-worktree path:<main 폴더> --agent claude --prompt "<넘길 글>"`
+  - `--parent-worktree`는 오르카 목록에서 worktree의 줄을 main 밑에 붙인다. 카드는 제 worktree 줄에서 도니 위의 어긋남은 다시 생기지 않는다. `--no-parent`로 띄우면 main과 나란히 떠서, 사용자가 목록에서 카드를 찾기 어렵다(2026-12-20). 이미 나란히 뜬 카드는 `orca worktree set --worktree path:<카드 폴더> --parent-worktree path:<main 폴더>`로 옮긴다. 대화와 작업은 그대로이고 목록 자리만 바뀐다.
   - 넘길 글에는 정한 것, 읽을 문서(PRD의 절, ADR, todo), 사용자에게 물을 것, 메시지를 보낼 main 세션의 이름을 적는다. 새 세션은 앞 대화를 모른다.
   - 사용자에게 새 카드의 이름을 알린다. 카드가 사용자에게 할 말은 main 세션으로 온다(아래 「카드의 질문과 머지는 main 세션을 거친다」).
 - **worktree 세션:** 그 일의 스펙, 계획, 구현, PR, 리뷰, devlog를 맡는다. main 세션이 머지하면 정리한다.
