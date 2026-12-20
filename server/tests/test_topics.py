@@ -298,3 +298,9 @@ def test_wrong_drink_is_raised_by_the_learner():
 
 def test_twist_titles_name_no_shop():
     assert all("'" not in pick("usa", i).title_ko for i in TWIST)
+
+
+def test_errand_topic_examples_carry_a_problem():
+    # spec scene-twist 3: the example pulls Jake toward its kind; the Korea one stays a greeting
+    assert get("usa").example_ko == "뉴욕 지하철역에서 카드가 개찰구에서 찍히지 않아 역무원에게 묻는 상황"
+    assert get("other").example_ko == "외국 회사에 전화해서 주문한 물건이 아직 오지 않았다고 말하는 상황"

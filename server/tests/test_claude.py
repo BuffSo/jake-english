@@ -8,7 +8,7 @@ import pytest
 from fakes import (FakeAnthropic, connection_error, refusal_response, script_json, three_json,
                    three_json_with_wrong_stress)
 from je_server import fixes, prompts
-from je_server.claude import JAKE_ENDINGS, LIVE_OPTIONS, WRITERS, Claude, ClaudeUnavailable, pick_ending
+from je_server.claude import JAKE_ENDINGS, LIVE_OPTIONS, WRITERS, Claude, ClaudeUnavailable, pick_ending, strip_endings
 from je_server.threeline import check
 from je_server.topics import get
 
@@ -1017,3 +1017,17 @@ def test_fix_prompt_names_who_gave_the_sentence_and_skips_turns_that_got_one():
     rules = prompts.FIX_SYSTEM
     assert "소희나 라이언이 알려 준 문장" in rules and "{알려 준 사람}이 알려 준 문장에 없는" in rules
     assert '"문장을 받은 차례": true' in rules and "문장을 받은 차례" in rules.split("도움 받은 차례:")[1]
+
+
+def test_recommend_prompt_names_the_problem_of_an_errand():
+    from je_server import prompts
+
+    s = prompts.RECOMMEND_SYSTEM
+    assert "one small problem" in s and "small talk" in s and "never a fact about a real place" in s
+
+
+def test_ending_swap_keeps_a_twist_with_two_situation_words():
+    # a twist may put 상황 inside the situation; only the tail after the last one is the ending
+    text = "식당에 갔는데 원하는 시간이 꽉 찬 상황에서 다른 시간을 묻는 상황을 추천해요."
+    # strip_endings drops the last 상황 too: the server puts it back with the ending
+    assert strip_endings(text) == "식당에 갔는데 원하는 시간이 꽉 찬 상황에서 다른 시간을 묻는"

@@ -223,7 +223,8 @@ TOPICS: tuple[Topic, ...] = (
         scenes_en=("The learner is traveling in the United States: ordering at a cafe or a fast-food place, checking "
                    "in at a hotel, asking the way, shopping at a mall, and so on. Use real places, shops and menus, "
                    "for example in New York or Hawaii."),
-        example_ko="뉴욕 지하철역에서 역무원에게 표 사는 법을 묻는 상황",
+        # spec scene-twist 3: the example pulls Jake toward its kind, so an errand example carries one small problem
+        example_ko="뉴욕 지하철역에서 카드가 개찰구에서 찍히지 않아 역무원에게 묻는 상황",
         placeholder_ko="예: 공항에서 짐이 안 나와 직원에게 묻는 상황",
         first=None,
         picks=(
@@ -391,7 +392,8 @@ TOPICS: tuple[Topic, ...] = (
         scenes_en=("Any real moment in daily life where the learner must speak English, other than talking in Korea "
                    "with a foreigner they have never met (asking for help or chatting) or traveling in the United "
                    "States."),
-        example_ko="외국 회사에 전화해서 주문한 물건이 언제 오는지 묻는 상황",
+        # spec scene-twist 3: same as the usa example
+        example_ko="외국 회사에 전화해서 주문한 물건이 아직 오지 않았다고 말하는 상황",
         placeholder_ko="예: 외국 회사에 전화해 주문을 확인하는 상황",
         first=None,
     ),

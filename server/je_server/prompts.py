@@ -128,6 +128,11 @@ situation, then the ending the user gives ("끝말") word for word. The ending s
 a phrase that runs up to the word before 상황 (it ends in a word such as 묻는 or 주문하는) and has no ending of its
 own. The ending comes once, at the very end. Do not copy the endings of the sentences the user lists.
 Real places and shops may be named; never real people.
+When the situation is an errand (a service or help at a shop, restaurant, hotel, station, clinic or office
+counter), put one small problem into the situation phrase: something that happens right there (the seat or time is
+taken, the item is sold out, the order comes out wrong, the card does not work), never a fact about a real place
+(construction, a line that is down, opening hours, prices). The phrase is still short and still ends before 상황.
+Greetings and small talk have no problem; pick them as often as any other kind of moment.
 Pick something different from the recent situations listed by the user, and from the situations on the topic's
 prepared list ("목록에 있는 상황") if there is one. If the user also lists situations the learner just
 turned down, pick a clearly different kind of moment from those too.
