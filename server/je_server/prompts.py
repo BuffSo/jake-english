@@ -494,10 +494,17 @@ Good chunks:
 - a fixed expression or a set of words that go together, such as "take a day off", "run late"
 
 Do not pick content that belongs only to this conversation: names, places, times, numbers, or the particular things
-that happened that day (a weekend plan, a food, "at seven").
+that happened that day (a weekend plan, a food, "at seven"). A chunk never holds such a word, not even at its end:
+when the reusable part runs into one, stop before it. In "She keeps leaving her umbrella at the office", pick
+"keeps leaving", not "leaving her umbrella at the office".
 
 If a sentence comes with "learner_said", the sentence is a correction of what the learner said. Prefer a chunk that
-contains the corrected part, as long as that chunk is reusable in other conversations. Otherwise pick as usual.
+contains the corrected part, as long as that chunk is reusable in other conversations. Otherwise pick as usual. The
+rule above about content still holds: when the corrected word sits next to a place or a thing, keep the frame and
+leave the place or thing out. In "Last week I visited my aunt in the hospital" (said: "Last week I visit my aunt in
+hospital"), pick "I visited", not "visited my aunt in the hospital".
+
+If two good pieces sit side by side, pick one of them, not both joined together.
 
 Rules for every chunk:
 - Copy it from the sentence letter for letter, as one unbroken stretch that starts and ends at word edges.
