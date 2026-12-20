@@ -99,7 +99,10 @@ test("talk events example types are known", () => {
   const replies = events.filter((e) => e.type === "reply") as unknown as { say?: Record<string, unknown> }[];
   const withSay = replies.find((e) => e.say);
   expect(withSay).toBeDefined();
-  expect(sorted(Object.keys(withSay!.say!))).toEqual(["idx", "parts", "text"]);
+  // it may also carry the key chunk, a piece of its own text
+  expect(sorted(Object.keys(withSay!.say!).filter((k) => k !== "chunk"))).toEqual(["idx", "parts", "text"]);
+  const chunk = withSay!.say!.chunk;
+  expect(typeof chunk === "string" && chunk.length > 0 && (withSay!.say!.text as string).includes(chunk)).toBe(true);
   for (const e of replies.filter((e) => !e.say)) expect(sorted(Object.keys(e))).toEqual(["idx", "kind", "parts", "type"]);
 });
 

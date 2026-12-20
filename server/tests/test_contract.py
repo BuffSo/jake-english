@@ -91,7 +91,9 @@ def test_talk_events_example_has_the_engine_types():
             extra = {"say"} if e["type"] == "reply" and "say" in e else set()
             assert set(e) == keys[e["type"]] | extra
     says = [e["say"] for e in events if e["type"] == "reply" and "say" in e]
-    assert says and all(set(s) == {"idx", "text", "parts"} and s["parts"] for s in says)
+    # a say may carry the key chunk (spec key-chunk 2): a piece of its own text
+    assert says and all(set(s) - {"chunk"} == {"idx", "text", "parts"} and s["parts"] for s in says)
+    assert any(s.get("chunk") and s["chunk"] in s["text"] for s in says)
     assert all(set(p) == {"text", "audio"} for s in says for p in s["parts"])
     assert next(e for e in events if e["type"] == "heard")["korean"] is False
     # inside a free talk Ryan speaks English only: its errors say a fixed English line (spec free-talk-design 3)

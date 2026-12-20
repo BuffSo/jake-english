@@ -62,6 +62,9 @@ log = logging.getLogger("je_server")
 # logged per turn to set it again
 KOREAN_P = 0.98
 
+# how long Ryan's reply waits for the key chunk of his say-it sentence; a later one is dropped (key-chunk spec 2)
+SAY_WAIT = 1.5
+
 TALK_FRAME = Frame(title_ko="자유 대화", user_role_ko="나", ryan_role_ko="대화 상대", place_ko="자유 대화",
                    goal_ko="대본 없이 영어로 이야기하기")
 
@@ -521,8 +524,9 @@ class Talks:
                 say = None
                 if found.say is not None:
                     say_parts = voiced(found.say)
+                    chunk = await self._say_chunk(found.say)
                     say = ScriptLine(idx=ryan + 1, speaker="user", text=found.say, kind="say", parts=say_parts,
-                                     audio=say_parts[0].audio)
+                                     audio=say_parts[0].audio, chunk=chunk)
                 async with engine.lock(rp_id):
                     rp = engine.store.load(rp_id)
                     if rp.lines[idx].dropped:
@@ -538,6 +542,8 @@ class Talks:
                 ev = {"type": "reply", "idx": ryan, "kind": "reply", "parts": [p.model_dump() for p in parts]}
                 if say is not None:  # else the keys are as before
                     ev["say"] = {"idx": say.idx, "text": say.text, "parts": [p.model_dump() for p in say.parts]}
+                    if say.chunk:
+                        ev["say"]["chunk"] = say.chunk
                 return ev
 
             # Ryan speaks from his first sentence while the rest is written (spec 4, 5: 2.8 s sooner than voicing
@@ -660,6 +666,19 @@ class Talks:
             yield piece
         if not got.strip():
             raise ClaudeUnavailable("empty")
+
+    async def _say_chunk(self, sentence: str) -> str | None:
+        """The key chunk of Ryan's say-it sentence, or None: any failure or a wait over `SAY_WAIT` gives none, and the
+        box comes as before. Only times and whether one was found are logged, never the sentence."""
+        t0 = time.perf_counter()
+        chunk = None
+        try:
+            got = await asyncio.wait_for(self.engine.claude.chunks([{"sentence": sentence, "said": None}]), SAY_WAIT)
+            chunk = got[0] if got else None
+        except Exception:  # TimeoutError too
+            pass
+        log.info("say chunk found=%s %.2f", chunk is not None, time.perf_counter() - t0)
+        return chunk
 
     async def _add(self, rp_id: str, line: ScriptLine, attempt: Attempt | None = None) -> None:
         """Adds a line, and my try on it, to the record as it is now."""

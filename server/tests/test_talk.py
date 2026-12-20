@@ -1803,6 +1803,79 @@ async def test_drop_before_the_reply_is_saved_demotes_the_sounds_as_voiced(talks
     assert {fake_voice.key("ryan", "english", s) for s in [*LEAD, SAY]} <= set(fake_voice.demoted)
 
 
+# --- the key chunk of the say-it sentence (docs/superpowers/specs/2026-12-20-key-chunk-design.md 2) -----------------
+
+CHUNK = "I had a picnic"
+
+
+async def test_say_gets_its_chunk(talks, engine, speech_bytes, fake_claude):
+    fake_claude.chunk_answer = lambda items: [CHUNK]
+    rp_id, ev = await said_with(talks, fake_claude, speech_bytes)
+    [reply] = [e for e in ev if e["type"] == "reply"]
+    assert reply["say"]["chunk"] == CHUNK
+    assert engine.load(rp_id).lines[3].chunk == CHUNK
+    assert fake_claude.chunk_calls[-1] == [{"sentence": SAY, "said": None}]  # the sentence only
+
+
+async def test_say_without_chunk_has_no_key(talks, engine, speech_bytes, fake_claude):
+    fake_claude.chunk_answer = lambda items: [None]
+    rp_id, ev = await said_with(talks, fake_claude, speech_bytes)
+    [reply] = [e for e in ev if e["type"] == "reply"]
+    assert "chunk" not in reply["say"] and engine.load(rp_id).lines[3].chunk is None
+    assert "chunk" not in engine.load(rp_id).lines[3].model_dump(mode="json")
+
+
+async def test_say_chunk_failure_still_gives_the_box(talks, engine, speech_bytes, fake_claude):
+    def boom(items):
+        raise RuntimeError("quick model down")
+
+    fake_claude.chunk_answer = boom
+    rp_id, ev = await said_with(talks, fake_claude, speech_bytes)
+    [reply] = [e for e in ev if e["type"] == "reply"]
+    assert reply["say"]["text"] == SAY and "chunk" not in reply["say"]
+    assert [l.kind for l in engine.load(rp_id).lines] == ["reply", "turn", "reply", "say"]
+    assert ev[-1] == {"type": "done", "idx": 2}
+
+
+async def test_say_chunk_waits_at_most_say_wait(talks, engine, speech_bytes, fake_claude, monkeypatch):
+    from je_server import talk
+    monkeypatch.setattr(talk, "SAY_WAIT", 0.05)
+    fake_claude.chunk_answer = lambda items: [CHUNK]
+    fake_claude.chunk_gate = asyncio.Event()  # never opened
+    rp_id, ev = await said_with(talks, fake_claude, speech_bytes)
+    [reply] = [e for e in ev if e["type"] == "reply"]
+    assert reply["say"]["text"] == SAY and "chunk" not in reply["say"]
+    assert engine.load(rp_id).lines[3].chunk is None
+
+
+async def test_say_chunk_wait_then_dropped_keeps_nothing(talks, engine, speech_bytes, fake_claude):
+    rp = await talks.create()
+    fake_claude.talk_pieces = list(SAY_PIECES)
+    fake_claude.chunk_answer = lambda items: [CHUNK]
+    fake_claude.chunk_gate = asyncio.Event()
+    turn = asyncio.create_task(run(talks, rp.id, speech_bytes))
+    await until(lambda: fake_claude.chunk_calls)
+    await talks.drop(rp.id, 1)
+    fake_claude.chunk_gate.set()
+    ev = await asyncio.wait_for(turn, 2)
+    assert not [e for e in ev if e["type"] == "reply"]
+    assert [l.idx for l in engine.load(rp.id).lines] == [0, 1]  # no Ryan line, no say line
+
+
+async def test_no_say_sentence_no_chunk_call(talks, speech_bytes, fake_claude):
+    rp = await talks.create()
+    await run(talks, rp.id, speech_bytes)
+    assert fake_claude.chunk_calls == []
+
+
+async def test_chunk_log_has_no_sentence(talks, speech_bytes, fake_claude, caplog):
+    caplog.set_level(logging.INFO, logger="je_server")
+    fake_claude.chunk_answer = lambda items: [CHUNK]
+    await said_with(talks, fake_claude, speech_bytes)
+    assert re.search(r"say chunk found=True \d+\.\d+", caplog.text)
+    assert SAY not in caplog.text and CHUNK not in caplog.text
+
+
 async def test_end_puts_the_say_sentence_behind_the_fixes_too(talks, engine, speech_bytes, fake_claude, fake_voice):
     rp_id, _ = await said_with(talks, fake_claude, speech_bytes)
     await talks.end(rp_id)
