@@ -40,7 +40,8 @@ def test_other_leaves_out_the_korea_topic():
 
 def test_starting_lists():
     # three per topic to try it first (user), none yet for 「그 밖의 상황」; 2026-11-08 the user added two reservation
-    # scenes to 「미국 여행」, at the end so the first three keep their places (todo 38)
+    # scenes to 「미국 여행」, at the end so the first three keep their places (todo 38);
+    # 2026-12-20 three twist scenes at the end (spec scene-twist 4)
     assert [len(get(t).picks) for t in ("tourist", "usa", "other")] == [6, 8, 0]
     assert [p.id for p in get("usa").picks] == ["u-shrimp-truck", "u-hotel-checkin", "u-sneaker-size",
                                                 "u-hotel-online", "u-seafood-walkin",
