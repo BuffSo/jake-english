@@ -6,6 +6,7 @@
    "idx": 1,
    "speaker": "user",
    "text": "Can I have a small latte, please?",
+   "chunk": "have a small latte",
    "title_ko": "카페에서 주문하기",
    "at": "2026-11-07T10:00:00"
   }

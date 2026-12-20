@@ -159,3 +159,12 @@ async def test_say_line_three_is_made_by_the_line_route(engine, fake_claude):
     rp = await _say_talk(engine)
     three = await engine.three(rp.id, 1)
     assert three.words and engine.store.load(rp.id).lines[1].three == three
+
+
+async def test_saved_item_has_chunk_only_when_the_line_has_one(engine):
+    rp = await engine.create("길 묻기")
+    await engine.update_line(rp.id, 3, "Go straight and turn left.", chunk="turn left")
+    await engine.set_saved(rp.id, 3, True)
+    await engine.set_saved(rp.id, 1, True)
+    by_idx = {i["idx"]: i for i in engine.saved()}
+    assert by_idx[3]["chunk"] == "turn left" and "chunk" not in by_idx[1]

@@ -41,7 +41,9 @@ def test_past_example_has_the_engine_shape():
 def test_saved_example_has_the_engine_shape():
     raw = json.loads((CONTRACT / "saved.json").read_text(encoding="utf-8"))
     assert set(raw) == {"items"}
-    assert all(set(i) == {"key", "rp_id", "idx", "speaker", "text", "title_ko", "at"} for i in raw["items"])
+    # `chunk` comes only on a sentence that has a key chunk (key-chunk spec 3), a piece of its text
+    assert all(set(i) - {"chunk"} == {"key", "rp_id", "idx", "speaker", "text", "title_ko", "at"} for i in raw["items"])
+    assert any("chunk" in i for i in raw["items"]) and all(i["chunk"] in i["text"] for i in raw["items"] if "chunk" in i)
 
 
 def test_home_topics_example_has_the_engine_shape():
@@ -110,6 +112,8 @@ def test_talk_end_example_has_the_engine_shape():
     for item in raw["items"]:
         assert set(item) == {"line", "rec"}
         assert ScriptLine.model_validate(item["line"]).model_dump(mode="json") == item["line"]
+        if "chunk" in item["line"]:  # a piece of the fixed sentence (key-chunk spec 3)
+            assert item["line"]["chunk"] and item["line"]["chunk"] in item["line"]["text"]
 
 
 def test_a_lines_given_is_in_its_json_only_when_set():

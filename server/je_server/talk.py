@@ -64,6 +64,8 @@ KOREAN_P = 0.98
 
 # how long Ryan's reply waits for the key chunk of his say-it sentence; a later one is dropped (key-chunk spec 2)
 SAY_WAIT = 1.5
+# the key chunks of the closing fixes are waited for this long more, after the first fix's two sounds are made
+FIX_EXTRA_WAIT = 1.0
 
 TALK_FRAME = Frame(title_ko="자유 대화", user_role_ko="나", ryan_role_ko="대화 상대", place_ko="자유 대화",
                    goal_ko="대본 없이 영어로 이야기하기")
@@ -406,6 +408,9 @@ class Talks:
                 # first and urgent (spec 7 「기다림」); the rest, and every line's notes, are made behind
                 first = lines[0]
                 made: dict = {}
+                # one quick call for all fixes, asked as the lines are made so it runs while the first sounds do
+                picking = asyncio.create_task(engine.claude.chunks(
+                    [{"sentence": line.text, "said": line.fix.said} for line in lines]))
                 try:
                     why = await voice.say(first.fix.why_ko, "ryan", "korean", urgent=True)
                     made["fix"] = first.fix.model_copy(update={"why_audio": why})
@@ -413,8 +418,14 @@ class Talks:
                     first_sound = time.perf_counter() - t0
                 except VoiceError:
                     log.info("first fix sound failed")  # made again behind, with the rest
+                picks = await self._fix_chunks(picking, len(lines))
+                if picks[0] is not None:
+                    made["chunk"] = picks[0]
                 if made:
                     await engine.update_line(rp_id, first.idx, first.text, **made)
+                for line, pick in zip(lines[1:], picks[1:]):
+                    if pick is not None:
+                        await engine.update_line(rp_id, line.idx, line.text, chunk=pick)
                 for line in lines:
                     engine.schedule(rp_id, line.idx)
         # the record as it is now, also with nothing to fix: a hint kept while Claude picked counts (`_end_body`)
@@ -666,6 +677,24 @@ class Talks:
             yield piece
         if not got.strip():
             raise ClaudeUnavailable("empty")
+
+    async def _fix_chunks(self, task: asyncio.Task, n: int) -> list[str | None]:
+        """The key chunks of the closing fixes, in order, or `n` Nones: any failure or a wait over `FIX_EXTRA_WAIT` gives
+        none (a late task is cancelled, so nothing comes to the record later). Only times and counts are logged."""
+        t0 = time.perf_counter()
+        picks: list[str | None] = [None] * n
+        try:
+            got = await asyncio.wait_for(asyncio.shield(task), FIX_EXTRA_WAIT)
+            if len(got) == n:
+                picks = list(got)
+        except Exception:  # TimeoutError too
+            pass
+        if not task.done():
+            task.cancel()
+        elif not task.cancelled():
+            task.exception()  # seen, so a failed one is not reported as never retrieved
+        log.info("fix chunks found=%d of %d %.2f", sum(p is not None for p in picks), n, time.perf_counter() - t0)
+        return picks
 
     async def _say_chunk(self, sentence: str) -> str | None:
         """The key chunk of Ryan's say-it sentence, or None: any failure or a wait over `SAY_WAIT` gives none, and the

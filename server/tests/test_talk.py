@@ -1960,3 +1960,62 @@ async def test_hint_on_a_reply_with_a_say_line_is_refused(talks, engine, fake_cl
     assert fake_claude.hint_calls == []
     engine.store.save(_gone(rp, 1))  # a dropped sentence leaves Sohee chance as it was
     assert await talks.hint(rp.id, 0) == fake_claude.hint_value
+
+
+# --- the key chunks of the closing fixes (docs/superpowers/specs/2026-12-20-key-chunk-design.md 2) ------------------
+
+
+def _picks(items):
+    return ["went to the park", "ate two apples"][: len(items)]
+
+
+async def test_fix_lines_get_their_chunks(talks, engine, speech_bytes, fake_whisper, fake_claude):
+    rp_id = await talked(talks, fake_whisper, speech_bytes)
+    fake_claude.fix_items = [fix_item(0, 1), fix_item(1, 3)]
+    fake_claude.chunk_answer = _picks
+    body = await talks.end(rp_id)
+    assert fake_claude.chunk_calls == [[{"sentence": FIXED[0], "said": SAID[0]},
+                                        {"sentence": FIXED[1], "said": SAID[1]}]]  # one call, in order
+    assert [it["line"]["chunk"] for it in body["items"]] == ["went to the park", "ate two apples"]
+    assert [l.chunk for l in engine.load(rp_id).lines if l.kind == "fix"] == ["went to the park", "ate two apples"]
+
+
+async def test_fix_without_a_pick_has_no_chunk_key(talks, engine, speech_bytes, fake_whisper, fake_claude):
+    rp_id = await talked(talks, fake_whisper, speech_bytes)
+    fake_claude.fix_items = [fix_item(0, 1), fix_item(1, 3)]
+    fake_claude.chunk_answer = lambda items: ["went to the park", None]
+    body = await talks.end(rp_id)
+    assert body["items"][0]["line"]["chunk"] == "went to the park" and "chunk" not in body["items"][1]["line"]
+
+
+async def test_fix_chunk_failure_still_ends(talks, engine, speech_bytes, fake_whisper, fake_claude):
+    rp_id = await talked(talks, fake_whisper, speech_bytes)
+    fake_claude.fix_items = [fix_item(0, 1), fix_item(1, 3)]
+
+    def boom(items):
+        raise ClaudeUnavailable("down")
+
+    fake_claude.chunk_answer = boom
+    body = await talks.end(rp_id)
+    assert [it["line"]["text"] for it in body["items"]] == FIXED[:2]
+    assert all("chunk" not in it["line"] for it in body["items"])
+
+
+async def test_fix_chunk_late_is_dropped(talks, engine, speech_bytes, fake_whisper, fake_claude, monkeypatch):
+    monkeypatch.setattr("je_server.talk.FIX_EXTRA_WAIT", 0.05)
+    rp_id = await talked(talks, fake_whisper, speech_bytes)
+    fake_claude.fix_items = [fix_item(0, 1), fix_item(1, 3)]
+    fake_claude.chunk_answer = _picks
+    fake_claude.chunk_gate = asyncio.Event()  # never opened in time
+    body = await talks.end(rp_id)
+    assert all("chunk" not in it["line"] for it in body["items"])
+    fake_claude.chunk_gate.set()
+    await asyncio.sleep(0.05)
+    assert all(l.chunk is None for l in engine.load(rp_id).lines if l.kind == "fix")
+
+
+async def test_no_fixes_no_chunk_call(talks, speech_bytes, fake_whisper, fake_claude):
+    rp_id = await talked(talks, fake_whisper, speech_bytes)
+    fake_claude.fix_items = []
+    await talks.end(rp_id)
+    assert fake_claude.chunk_calls == []
