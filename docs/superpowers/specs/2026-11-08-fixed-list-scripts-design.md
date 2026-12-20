@@ -3,6 +3,7 @@
 > PRD 기능: 「첫 판: 말하기」의 「상황 정하기」 가운데 「목록에서 고르기」(`docs/PRD.md`).
 > 앞선 스펙: `docs/superpowers/specs/2026-11-07-situation-topics-design.md`(이하 「상황 주제 스펙」)의 「하지 않을 것」 가운데 「대본을 미리 써 두기」를 뒤집는다. 다시 연습 스펙(`docs/superpowers/specs/2026-11-07-review-practice-design.md`)의 묶음(ADR-0011)을 목록 상황에 넓힌다.
 > 결정 기록: ADR-0013(`docs/adr/0013-fixed-scripts-for-list-picks.md`).
+> 넓힘(2026-12-20): 볼일 상황에 문제 하나(꼬임)를 넣게 되었다. 대본과 제이크 추천의 지시문이 바뀌고, 「미국 여행하기」 목록에 상황 셋이 늘었다. 아래 목록 부분은 그때의 결정 그대로 두고, 새 줄을 더하는 것과 꼬임은 `docs/superpowers/specs/2026-12-20-scene-twist-design.md`를 따른다.
 > 작성: 2026-11-08 (superpowers brainstorming, fixed-list-scripts 카드)
 > 표시: 「(AI 판단)」은 사용자가 말한 것이 아니라 AI가 정한 것이다. 표시가 없는 결정은 사용자가 정했거나 AI 추천을 받아들인 것이다.
 
