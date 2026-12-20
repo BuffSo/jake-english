@@ -137,3 +137,12 @@ def test_a_lines_given_by_is_in_its_json_only_when_ryan():
     by_ryan = line.model_copy(update={"given_by": "ryan"})
     assert by_ryan.model_dump(mode="json")["given_by"] == "ryan"
     assert ScriptLine.model_validate_json(by_ryan.model_dump_json()) == by_ryan
+
+
+def test_a_lines_chunk_is_in_its_json_only_when_set():
+    # only a sentence to say and a corrected sentence have it (spec key-chunk-design 3), so the examples' lines stay without it
+    line = ScriptLine(idx=1, speaker="ryan", text="I'm thinking of going camping.", kind="say")
+    assert "chunk" not in line.model_dump(mode="json") and '"chunk"' not in line.model_dump_json()
+    painted = line.model_copy(update={"chunk": "I'm thinking of"})
+    assert painted.model_dump(mode="json")["chunk"] == "I'm thinking of"
+    assert ScriptLine.model_validate_json(painted.model_dump_json()) == painted

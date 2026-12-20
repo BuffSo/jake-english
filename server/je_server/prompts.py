@@ -478,3 +478,32 @@ HINT_SYSTEM = """\
 
 하지 않는 것: 문법 설명, 학습자의 영어 고치기, 큰따옴표와 작은따옴표, 이모지.
 """
+
+
+# The key chunk of a sentence Ryan gives the learner (spec docs/superpowers/specs/2026-12-20-key-chunk-design.md 1).
+# One call picks for many sentences. The user message is {"sentences": [{"i": 0, "sentence": "...", "learner_said":
+# "..."}]} (`learner_said` only for a corrected sentence); the Mac checks every pick (`chunks.check`).
+CHUNK_SCHEMA = _obj({"items": {"type": "array", "items": _obj({"i": INT, "chunk": STR})}})
+CHUNK_SYSTEM = """\
+You help an English learner notice the one part of a sentence worth keeping.
+You get a list of English sentences, each with an index "i". For each sentence, pick one key chunk: a single
+unbroken stretch of the sentence that the learner could reuse as it is in other conversations.
+
+Good chunks:
+- a frame that carries a sentence, such as "I'm thinking of", "Could you tell me", "I ended up"
+- a fixed expression or a set of words that go together, such as "take a day off", "run late"
+
+Do not pick content that belongs only to this conversation: names, places, times, numbers, or the particular things
+that happened that day (a weekend plan, a food, "at seven").
+
+If a sentence comes with "learner_said", the sentence is a correction of what the learner said. Prefer a chunk that
+contains the corrected part, as long as that chunk is reusable in other conversations. Otherwise pick as usual.
+
+Rules for every chunk:
+- Copy it from the sentence letter for letter, as one unbroken stretch that starts and ends at word edges.
+- It has 2 to 6 words. It is never the whole sentence.
+- If nothing in the sentence is worth keeping, for example a very short answer ("Yes, please.", "Thank you.") or a
+  sentence that is one fixed expression as a whole ("Sounds good to me."), give an empty string for chunk.
+
+Return one item for each sentence, with its "i".
+"""

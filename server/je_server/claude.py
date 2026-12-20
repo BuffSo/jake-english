@@ -13,7 +13,7 @@ import anthropic
 import httpx2  # the HTTP client the anthropic SDK uses
 from pydantic import ValidationError
 
-from . import hints, prompts
+from . import chunks, hints, prompts
 from .models import Draft, Frame, Hint, Issue, Speaker, ThreeLine
 from .threeline import Problem, check, degrade, plain, tidy
 from .topics import Topic
@@ -368,6 +368,34 @@ class Claude:
         if not isinstance(items, list):
             raise ClaudeUnavailable("bad fixes")
         return items
+
+    # --- key chunk ------------------------------------------------------------------------------
+
+    async def chunks(self, items: list[dict]) -> list[str | None]:
+        """The key chunk of each of `items` ({"sentence": str, "said": str | None}; `said` is what the learner said
+        when the sentence is a correction), in the same order: the sentence's own letters, or None for no chunk (spec
+        key-chunk-design 1). Quick model, once, fails fast. A bad answer gives all None; an API failure is raised for the
+        caller, who shows the sentence without a chunk."""
+        sentences = []
+        for i, item in enumerate(items):
+            one = {"i": i, "sentence": item["sentence"]}
+            if item.get("said"):
+                one["learner_said"] = item["said"]
+            sentences.append(one)
+        body = json.dumps({"sentences": sentences}, ensure_ascii=False)
+        t0 = time.perf_counter()
+        data = await self._json(self.quick, prompts.CHUNK_SYSTEM, body, prompts.CHUNK_SCHEMA, 300, live=True)
+        found: list[str | None] = [None] * len(items)
+        picks = data.get("items") if isinstance(data, dict) else None
+        if isinstance(picks, list):
+            for pick in picks:
+                i = pick.get("i") if isinstance(pick, dict) else None
+                if isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(items) and found[i] is None:
+                    chunk = pick.get("chunk")
+                    found[i] = chunks.check(items[i]["sentence"], chunk if isinstance(chunk, str) else None)
+        log.info("chunks: %d sentences, %d found, %.1fs", len(items), sum(c is not None for c in found),
+                 time.perf_counter() - t0)
+        return found
 
     # --- recommendation -----------------------------------------------------------------------
 
