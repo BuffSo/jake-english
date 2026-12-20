@@ -6,26 +6,32 @@
 import { StyleSheet, Text, View } from "react-native";
 
 import type { ThreeLine } from "../api/types";
+import { chunkWordRange } from "./chunkText";
 import { keepPieces } from "./keepWords";
 import { Tag } from "./Tag";
 import { colors } from "./theme";
 import { syllableLook, type Line } from "./threeLineLook";
 import { englishSegments, koreanSegments, readingSegments, type Seg } from "./threeLineSegments";
 
-// A group is one word in pieces (the stressed letter is its own `Text`), kept whole across them (`keepPieces`)
-function Pieces({ groups, line, size }: { groups: Seg[][]; line: Line; size: number }) {
+// A group is one word in pieces (the stressed letter is its own `Text`), kept whole across them (`keepPieces`).
+// `range`: the words (both ends included) of the key chunk, painted on the background only. The space before a word is
+// its own `Text`, painted when it lies inside the range, so the space before the range stays clear.
+function Pieces({ groups, line, size, range }: { groups: Seg[][]; line: Line; size: number; range?: [number, number] | null }) {
   return (
     <>
       {groups.map((g, i) => {
         const texts = keepPieces(g.map((s) => s.text));
+        const inRange = !!range && i >= range[0] && i <= range[1];
         return (
           <Text key={i}>
-            {i > 0 ? " " : ""}
-            {g.map((s, j) => (
-              <Text key={j} style={syllableLook(s.style, line, size)}>
-                {texts[j]}
-              </Text>
-            ))}
+            {i > 0 ? <Text style={inRange && i > range![0] ? styles.chunk : undefined}> </Text> : null}
+            <Text style={inRange ? styles.chunk : undefined}>
+              {g.map((s, j) => (
+                <Text key={j} style={syllableLook(s.style, line, size)}>
+                  {texts[j]}
+                </Text>
+              ))}
+            </Text>
           </Text>
         );
       })}
@@ -34,13 +40,14 @@ function Pieces({ groups, line, size }: { groups: Seg[][]; line: Line; size: num
 }
 
 // `bare`: no card of its own, inside the 「내 차례」 bubble, which is the same blue (a card there doubled the padding)
-export function ThreeLineView({ three, bare = false }: { three: ThreeLine; bare?: boolean }) {
+// `chunk`: the key chunk of the sentence; only the English line is painted, and only when its words line up (spec key-chunk 4)
+export function ThreeLineView({ three, bare = false, chunk }: { three: ThreeLine; bare?: boolean; chunk?: string | null }) {
   const korean = koreanSegments(three);
   const reading = readingSegments(three.reading);
   return (
     <View style={bare ? styles.bare : styles.card}>
       <Text style={styles.en}>
-        <Pieces groups={englishSegments(three)} line="en" size={24} />
+        <Pieces groups={englishSegments(three)} line="en" size={24} range={chunkWordRange(three, chunk)} />
       </Text>
       {korean.length > 0 && (
         <View style={styles.koRow}>
@@ -71,5 +78,6 @@ const styles = StyleSheet.create({
   koTag: { marginTop: 4 },
   ko: { flexShrink: 1, fontSize: 17, color: colors.pron, lineHeight: 26 },
   reading: { fontSize: 16, color: colors.sub, marginTop: 8, lineHeight: 23 },
+  chunk: { backgroundColor: colors.chunk },
   sound: { color: colors.pron, fontWeight: "700" },
 });
