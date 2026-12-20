@@ -41,10 +41,11 @@ def test_other_leaves_out_the_korea_topic():
 def test_starting_lists():
     # three per topic to try it first (user), none yet for 「그 밖의 상황」; 2026-11-08 the user added two reservation
     # scenes to 「미국 여행」, at the end so the first three keep their places (todo 38)
-    assert [len(get(t).picks) for t in ("tourist", "usa", "other")] == [6, 5, 0]
+    assert [len(get(t).picks) for t in ("tourist", "usa", "other")] == [6, 8, 0]
     assert [p.id for p in get("usa").picks] == ["u-shrimp-truck", "u-hotel-checkin", "u-sneaker-size",
-                                                "u-hotel-online", "u-seafood-walkin"]
-    assert [p.first for p in get("usa").picks] == ["ryan", "user", "user", "ryan", "ryan"]
+                                                "u-hotel-online", "u-seafood-walkin",
+                                                "u-hotel-early", "u-cafe-wrong-drink", "u-shirt-exchange"]
+    assert [p.first for p in get("usa").picks] == ["ryan", "user", "user", "ryan", "ryan", "user", "ryan", "user"]
     # 2026-11-08 small talk first, so the list does not read as helping tourists only (spec korea-english-topic 4)
     assert [p.id for p in get("tourist").picks] == ["t-hangang-run", "t-market-hotteok", "t-cafe-seat",
                                                     "t-gyeongbokgung", "t-tmoney", "t-samgyeopsal"]
@@ -268,3 +269,32 @@ def test_market_script_says_which_hotteok_has_glass_noodles():
     said = " ".join(t for _, t in p.script)
     assert "This kind has vegetables and glass noodles." in said
     assert "야채호떡" in p.frame.place_ko and "야채호떡 노점" in p.situation
+
+
+# --- twist scenes (spec scene-twist 4, 2026-12-20) ---
+
+TWIST = ("u-hotel-early", "u-cafe-wrong-drink", "u-shirt-exchange")
+
+
+def test_twist_values_are_in_the_description():
+    hotel, cafe, shirt = (pick("usa", i).situation for i in TWIST)
+    assert all(w in hotel for w in ("샌프란시스코", "박(Park)", "오후 3시", "짐을 맡기", "문자"))
+    assert all(w in cafe for w in ("시애틀", "따뜻한 바닐라 라테", "아이스", "제이크"))
+    assert all(w in shirt for w in ("시카고", "라지", "남색", "회색"))
+
+
+def test_twist_scripts_say_the_problem():
+    said = {i: " ".join(t for _, t in pick("usa", i).script) for i in TWIST}
+    assert all(w in said["u-hotel-early"] for w in ("isn't ready", "3 p.m.", "keep my bags", "text you"))
+    assert all(w in said["u-cafe-wrong-drink"] for w in ("iced", "hot, not iced", "my mistake"))
+    assert all(w in said["u-shirt-exchange"] for w in ("exchange", "out of large", "navy", "gray"))
+
+
+def test_wrong_drink_is_raised_by_the_learner():
+    # spec scene-twist 1: a wrong order is the learner's to point out
+    p = pick("usa", "u-cafe-wrong-drink")
+    assert p.script[1][0] == "user" and "not iced" in p.script[1][1]
+
+
+def test_twist_titles_name_no_shop():
+    assert all("'" not in pick("usa", i).title_ko for i in TWIST)
