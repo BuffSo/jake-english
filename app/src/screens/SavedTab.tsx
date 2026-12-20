@@ -12,6 +12,7 @@ import type { Action } from "../flow/state";
 import { Button } from "../ui/Button";
 import { InRowButton } from "../ui/InRowButton";
 import { keepWords } from "../ui/keepWords";
+import { Chunked } from "../ui/Chunked";
 import { ListCard } from "../ui/ListCard";
 import { colors } from "../ui/theme";
 import { useSaved } from "../ui/useSaved";
@@ -90,7 +91,9 @@ export function SavedTab({ dispatch }: { dispatch: Dispatch<Action> }) {
               {/* not disabled while it is on its way: a second tap would open the practice of the row (final review) */}
               <InRowButton label="★" onPress={() => askRemove(i)} dim={saved.pending(i.text)} textStyle={styles.star} />
             </View>
-            <Text style={styles.text}>{i.text}</Text>
+            <Text style={styles.text}>
+              <Chunked text={i.text} chunk={i.chunk} />
+            </Text>
             <Text style={styles.from}>
               {keepWords(`${i.title_ko} · ${dayKo(i.at)}에 모음`)}
             </Text>

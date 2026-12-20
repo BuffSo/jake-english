@@ -5,6 +5,7 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { ThreeLine } from "../api/types";
+import { Chunked } from "./Chunked";
 import { KoButton, KoLine, type KoProps } from "./Interpret";
 import { StarButton } from "./Star";
 import { notesView } from "./notesView";
@@ -13,16 +14,18 @@ import { ThreeLineView } from "./ThreeLine";
 
 // star: 「☆ 모아 두기」, always shown on the line to say (spec review-practice 5)
 type Star = { saved: boolean; busy?: boolean; onPress: () => void };
-type Props = { text: string; three: ThreeLine | "loading" | null; open: boolean; onToggle: () => void; ko: KoProps; star?: Star };
+type Props = { text: string; three: ThreeLine | "loading" | null; open: boolean; onToggle: () => void; ko: KoProps; star?: Star; chunk?: string | null };
 
-export function LineToSay({ text, three, open, onToggle, ko, star }: Props) {
+export function LineToSay({ text, three, open, onToggle, ko, star, chunk }: Props) {
   const view = notesView(three, open);
   return (
     <View style={styles.wrap}>
       {view === "open" && three && three !== "loading" ? (
-        <ThreeLineView three={three} bare />
+        <ThreeLineView three={three} bare chunk={chunk} />
       ) : (
-        <Text style={styles.text}>{text}</Text>
+        <Text style={styles.text}>
+          <Chunked text={text} chunk={chunk} />
+        </Text>
       )}
       {view === "loading" && <Text style={styles.sub}>세 줄을 만들고 있어요…</Text>}
       <KoLine view={ko.view} entry={ko.entry} onReplay={ko.onReplay} playing={ko.playing} />
