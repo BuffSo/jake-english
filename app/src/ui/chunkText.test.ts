@@ -1,3 +1,6 @@
+import * as fs from "fs";
+import * as path from "path";
+
 import type { ThreeLine, Word } from "../api/types";
 import { chunkPieces, chunkWordRange } from "./chunkText";
 
@@ -80,4 +83,31 @@ test("no text: no paint", () => {
 test("a different word count gives null", () => {
   const six = three(SEVEN.words.slice(0, 6));
   expect(chunkWordRange(six, SEVEN_TEXT, "I'm thinking of")).toBeNull();
+});
+
+// contract/chunk-paint.json is read by the server tests too: both sides paint the first exact place of the piece
+type PaintCase = { sentence: string; chunk: string; piece: string | null; at: number | null };
+const PAINT_CASES: PaintCase[] = JSON.parse(
+  fs.readFileSync(path.join(__dirname, "../../../contract/chunk-paint.json"), "utf8"),
+);
+const wordCount = (s: string): number => s.split(/\s+/).filter(Boolean).length;
+
+test("shared paint cases: the text and the three lines paint the same place", () => {
+  expect(PAINT_CASES.length).toBeGreaterThan(0);
+  for (const c of PAINT_CASES) {
+    if (c.piece === null) continue;
+    const pieces = chunkPieces(c.sentence, c.piece);
+    const k = pieces.findIndex((p) => p.chunk);
+    expect(k).toBeGreaterThanOrEqual(0);
+    const before = pieces.slice(0, k).reduce((n, p) => n + p.text.length, 0);
+    expect(before).toBe(c.at);
+    expect(pieces[k].text).toBe(c.piece);
+
+    const words = c.sentence.split(/\s+/).filter(Boolean).map((w) => word(w));
+    const range = chunkWordRange(three(words), c.sentence, c.piece);
+    expect(range).toEqual([
+      wordCount(c.sentence.slice(0, c.at!)),
+      wordCount(c.sentence.slice(0, c.at!)) + wordCount(c.piece) - 1,
+    ]);
+  }
 });

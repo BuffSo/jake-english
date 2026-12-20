@@ -154,3 +154,16 @@ def test_a_lines_chunk_is_in_its_json_only_when_set():
     painted = line.model_copy(update={"chunk": "I'm thinking of"})
     assert painted.model_dump(mode="json")["chunk"] == "I'm thinking of"
     assert ScriptLine.model_validate_json(painted.model_dump_json()) == painted
+
+
+def test_chunk_paint_cases_hold_on_the_server():
+    # the app reads the same file (app/src/ui/chunkText.test.ts): both paint the first exact place
+    cases = json.loads((CONTRACT / "chunk-paint.json").read_text(encoding="utf-8"))
+    assert cases
+    for c in cases:
+        piece = check(c["sentence"], c["chunk"])
+        assert piece == c["piece"], c
+        if piece is not None:
+            assert c["sentence"].find(piece) == c["at"], c
+        else:
+            assert c["at"] is None, c
