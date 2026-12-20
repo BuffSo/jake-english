@@ -390,6 +390,7 @@ def test_script_prompt_puts_one_problem_in_errands_only():
     assert "small talk" in s and "문제 없이" in s
     assert "interview" in s  # not an errand
     assert "never a fact about a real place" in s
+    assert "no doses" in s  # no made-up medical instructions
 
 
 async def test_recommend_stays_in_the_topic():
@@ -1031,3 +1032,10 @@ def test_ending_swap_keeps_a_twist_with_two_situation_words():
     text = "식당에 갔는데 원하는 시간이 꽉 찬 상황에서 다른 시간을 묻는 상황을 추천해요."
     # strip_endings drops the last 상황 too: the server puts it back with the ending
     assert strip_endings(text) == "식당에 갔는데 원하는 시간이 꽉 찬 상황에서 다른 시간을 묻는"
+
+
+def test_recommend_prompt_keeps_the_sentence_short_and_without_a_greeting():
+    from je_server import prompts
+
+    s = prompts.RECOMMEND_SYSTEM
+    assert "one place and one problem" in s and "Never open the sentence with a greeting" in s
