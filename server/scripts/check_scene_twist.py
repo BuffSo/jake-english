@@ -31,6 +31,14 @@ _spec = importlib.util.spec_from_file_location("check_jake_recommend",
 cj = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cj)
 
+# $ per million tokens in/out; the writer can be Opus (JE_CLAUDE_WRITER=opus), which cj.PRICE lacks
+PRICE = {**cj.PRICE, "claude-opus-5-5": (4.0, 20.0)}
+
+
+def cost_of(usage) -> float:
+    return sum(i * PRICE[m][0] / 1e6 + o * PRICE[m][1] / 1e6 for m, i, o in usage)
+
+
 # Made up (REVIEW.md): (topic id, situation as typed, expectation: "twist" = an errand with one small problem,
 # "none" = a greeting, a non-errand or a 「문제 없이」 scene that must have no problem)
 TYPED: tuple[tuple[str, str, str], ...] = (
@@ -106,7 +114,7 @@ async def main() -> None:
             for speaker, line in draft:
                 print(f"  {speaker:4} {line}{mark(line)}")
         print(f"\nscripts {len(jobs)}, first check failed {retried}, failed twice {fails}")
-    cost = sum(i * cj.PRICE[m][0] / 1e6 + o * cj.PRICE[m][1] / 1e6 for m, i, o in counting.usage)
+    cost = cost_of(counting.usage)
     tokens_in = sum(i for _, i, _ in counting.usage)
     tokens_out = sum(o for _, _, o in counting.usage)
     print(f"\ncalls {len(counting.usage)}, tokens in {tokens_in} out {tokens_out}, ${cost:.4f}")

@@ -20,3 +20,9 @@ def test_place_fact_flag():
     assert cs.flag_place_fact("Line 2 is closed for construction today.")
     assert cs.flag_place_fact("그 가게는 오늘 쉬는 날이에요")
     assert not cs.flag_place_fact("Sorry, seven is fully booked.")
+
+
+def test_cost_prices_every_writer_model():
+    # JE_CLAUDE_WRITER=opus must not crash the cost line after the paid calls are done
+    usage = [("claude-opus-5-5", 1_000_000, 1_000_000), ("claude-sonnet-5-5", 1_000_000, 0), ("claude-haiku-5-5", 0, 1_000_000)]
+    assert cs.cost_of(usage) == 24.0 + 2.0 + 0.5
