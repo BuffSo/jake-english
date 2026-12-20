@@ -412,13 +412,19 @@ class Talks:
                 picking = asyncio.create_task(engine.claude.chunks(
                     [{"sentence": line.text, "said": line.fix.said} for line in lines]))
                 try:
-                    why = await voice.say(first.fix.why_ko, "ryan", "korean", urgent=True)
-                    made["fix"] = first.fix.model_copy(update={"why_audio": why})
-                    made["audio"] = await voice.say(first.text, "ryan", "english", urgent=True)
-                    first_sound = time.perf_counter() - t0
-                except VoiceError:
-                    log.info("first fix sound failed")  # made again behind, with the rest
-                picks = await self._fix_chunks(picking, len(lines))
+                    try:
+                        why = await voice.say(first.fix.why_ko, "ryan", "korean", urgent=True)
+                        made["fix"] = first.fix.model_copy(update={"why_audio": why})
+                        made["audio"] = await voice.say(first.text, "ryan", "english", urgent=True)
+                        first_sound = time.perf_counter() - t0
+                    except VoiceError:
+                        log.info("first fix sound failed")  # made again behind, with the rest
+                    picks = await self._fix_chunks(picking, len(lines))
+                finally:
+                    if not picking.done():  # a sound failed oddly or this was cancelled: no orphan call left running
+                        picking.cancel()
+                    elif not picking.cancelled():
+                        picking.exception()  # seen, so a failed one is not reported as never retrieved
                 if picks[0] is not None:
                     made["chunk"] = picks[0]
                 if made:

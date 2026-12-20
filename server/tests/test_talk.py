@@ -2019,3 +2019,48 @@ async def test_no_fixes_no_chunk_call(talks, speech_bytes, fake_whisper, fake_cl
     fake_claude.fix_items = []
     await talks.end(rp_id)
     assert fake_claude.chunk_calls == []
+
+
+async def test_fix_chunk_call_starts_while_the_first_fix_sounds_are_made(talks, speech_bytes, fake_whisper, fake_claude,
+                                                                          fake_voice):
+    rp_id = await talked(talks, fake_whisper, speech_bytes)
+    fake_claude.fix_items = [fix_item(0, 1), fix_item(1, 3)]
+    fake_claude.chunk_answer = _picks
+    inner, release = fake_voice.say, asyncio.Event()
+
+    async def held(text, voice, lang, urgent, **kw):
+        if text == FIXED[0]:  # the first fix's model sound, made second
+            await release.wait()
+        return await inner(text, voice, lang, urgent, **kw)
+
+    fake_voice.say = held
+    ending = asyncio.create_task(talks.end(rp_id))
+    try:
+        await until(lambda: fake_claude.chunk_calls)  # asked while the voice is still blocked
+        assert not ending.done()
+    finally:
+        release.set()
+        await ending
+
+
+async def test_fix_chunk_task_is_cancelled_when_a_sound_fails_oddly(talks, speech_bytes, fake_whisper, fake_claude,
+                                                                     fake_voice):
+    rp_id = await talked(talks, fake_whisper, speech_bytes)
+    fake_claude.fix_items = [fix_item(0, 1), fix_item(1, 3)]
+    fake_claude.chunk_gate = asyncio.Event()  # the pick never comes
+    pending = []
+    loop = asyncio.get_running_loop()
+    loop.set_exception_handler(lambda _l, ctx: pending.append(ctx))
+
+    async def boom(*a, **kw):
+        await asyncio.sleep(0.01)  # the pick call has started by now
+        raise RuntimeError("not a VoiceError")
+
+    fake_voice.say = boom
+    before = {t for t in asyncio.all_tasks()}
+    with pytest.raises(RuntimeError):
+        await talks.end(rp_id)
+    await asyncio.sleep(0.05)
+    assert fake_claude.chunk_calls  # it was started
+    assert [t for t in asyncio.all_tasks() - before if not t.done()] == []  # and not left waiting
+    assert pending == []
