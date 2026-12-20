@@ -5,5 +5,5 @@
 {"type": "audio", "key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
 {"type": "audio", "key": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}
 {"type": "done", "idx": 2}
-{"type": "reply", "idx": 4, "kind": "reply", "parts": [{"text": "Oh, a picnic!", "audio": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}, {"text": "You can say it like this:", "audio": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}], "say": {"idx": 5, "text": "I had a picnic in the park.", "chunk": "I had a picnic", "parts": [{"text": "I had a picnic in the park.", "audio": "1111111111111111111111111111111111111111111111111111111111111111"}]}}
+{"type": "reply", "idx": 4, "kind": "reply", "parts": [{"text": "Oh, a picnic!", "audio": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}, {"text": "You can say it like this:", "audio": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}], "say": {"idx": 5, "text": "I had a picnic in the park.", "chunk": "I had a", "parts": [{"text": "I had a picnic in the park.", "audio": "1111111111111111111111111111111111111111111111111111111111111111"}]}}
 {"type": "error", "code": "no_speech", "say": {"text": "Sorry, I didn't catch that. Could you say it again?", "audio": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}

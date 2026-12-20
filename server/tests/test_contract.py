@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from je_server.chunks import check
 from je_server.models import Roleplay, ScriptLine
 
 CONTRACT = Path(__file__).resolve().parents[2] / "contract"
@@ -43,7 +44,7 @@ def test_saved_example_has_the_engine_shape():
     assert set(raw) == {"items"}
     # `chunk` comes only on a sentence that has a key chunk (key-chunk spec 3), a piece of its text
     assert all(set(i) - {"chunk"} == {"key", "rp_id", "idx", "speaker", "text", "title_ko", "at"} for i in raw["items"])
-    assert any("chunk" in i for i in raw["items"]) and all(i["chunk"] in i["text"] for i in raw["items"] if "chunk" in i)
+    assert any("chunk" in i for i in raw["items"]) and all(check(i["text"], i["chunk"]) == i["chunk"] for i in raw["items"] if "chunk" in i)
 
 
 def test_home_topics_example_has_the_engine_shape():
@@ -95,7 +96,8 @@ def test_talk_events_example_has_the_engine_types():
     says = [e["say"] for e in events if e["type"] == "reply" and "say" in e]
     # a say may carry the key chunk (spec key-chunk 2): a piece of its own text
     assert says and all(set(s) - {"chunk"} == {"idx", "text", "parts"} and s["parts"] for s in says)
-    assert any(s.get("chunk") and s["chunk"] in s["text"] for s in says)
+    assert any(s.get("chunk") for s in says)
+    assert all(check(s["text"], s["chunk"]) == s["chunk"] for s in says if "chunk" in s)
     assert all(set(p) == {"text", "audio"} for s in says for p in s["parts"])
     assert next(e for e in events if e["type"] == "heard")["korean"] is False
     # inside a free talk Ryan speaks English only: its errors say a fixed English line (spec free-talk-design 3)
@@ -113,7 +115,7 @@ def test_talk_end_example_has_the_engine_shape():
         assert set(item) == {"line", "rec"}
         assert ScriptLine.model_validate(item["line"]).model_dump(mode="json") == item["line"]
         if "chunk" in item["line"]:  # a piece of the fixed sentence (key-chunk spec 3)
-            assert item["line"]["chunk"] and item["line"]["chunk"] in item["line"]["text"]
+            assert check(item["line"]["text"], item["line"]["chunk"]) == item["line"]["chunk"]
 
 
 def test_a_lines_given_is_in_its_json_only_when_set():
