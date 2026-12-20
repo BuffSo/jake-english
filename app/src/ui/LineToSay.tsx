@@ -21,7 +21,7 @@ export function LineToSay({ text, three, open, onToggle, ko, star, chunk }: Prop
   return (
     <View style={styles.wrap}>
       {view === "open" && three && three !== "loading" ? (
-        <ThreeLineView three={three} bare chunk={chunk} />
+        <ThreeLineView three={three} bare chunk={chunk} text={text} />
       ) : (
         <Text style={styles.text}>
           <Chunked text={text} chunk={chunk} />

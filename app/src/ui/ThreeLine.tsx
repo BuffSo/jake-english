@@ -40,14 +40,14 @@ function Pieces({ groups, line, size, range }: { groups: Seg[][]; line: Line; si
 }
 
 // `bare`: no card of its own, inside the 「내 차례」 bubble, which is the same blue (a card there doubled the padding)
-// `chunk`: the key chunk of the sentence; only the English line is painted, and only when its words line up (spec key-chunk 4)
-export function ThreeLineView({ three, bare = false, chunk }: { three: ThreeLine; bare?: boolean; chunk?: string | null }) {
+// `chunk`, `text`: the key chunk and the sentence it sits in (painted at its place in the text); only the English line is painted, and only when its words line up (spec key-chunk 4)
+export function ThreeLineView({ three, bare = false, chunk, text }: { three: ThreeLine; bare?: boolean; chunk?: string | null; text?: string | null }) {
   const korean = koreanSegments(three);
   const reading = readingSegments(three.reading);
   return (
     <View style={bare ? styles.bare : styles.card}>
       <Text style={styles.en}>
-        <Pieces groups={englishSegments(three)} line="en" size={24} range={chunkWordRange(three, chunk)} />
+        <Pieces groups={englishSegments(three)} line="en" size={24} range={chunkWordRange(three, text, chunk)} />
       </Text>
       {korean.length > 0 && (
         <View style={styles.koRow}>

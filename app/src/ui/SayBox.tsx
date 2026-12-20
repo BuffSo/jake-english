@@ -33,7 +33,7 @@ export function SayBox({ say, current, open, onToggle, three, notesOpen, onNotes
     <>
       <Text style={styles.label}>{keepWords("말해 볼 문장")}</Text>
       {look.notes === "open" && three && three !== "loading" ? (
-        <ThreeLineView three={three} bare chunk={say.chunk} />
+        <ThreeLineView three={three} bare chunk={say.chunk} text={say.text} />
       ) : (
         <Text style={current ? styles.nowText : styles.pastText}>
           <Chunked text={say.text} chunk={say.chunk} />

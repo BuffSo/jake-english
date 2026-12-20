@@ -1,6 +1,6 @@
 // The key chunk of a sentence (spec key-chunk 4): the Mac sends the chunk in the sentence's own letters, so the app
-// finds it by its first place in the text, with no case folding. The three lines compare word by word instead, since
-// their words carry punctuation and come in syllables.
+// finds it by its first place in the text, with no case folding. The three lines follow that same place: the words at
+// the chunk's place in the text, compared word by word since their words carry punctuation and come in syllables.
 import type { ThreeLine } from "../api/types";
 
 export type ChunkPiece = { text: string; chunk: boolean };
@@ -22,18 +22,22 @@ const norm = (w: string): string =>
     .replace(/[’‘]/g, "'")
     .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
 
-// The first run of three-line words (both ends included) that reads as the chunk's words, or null. Words that do not
-// line up with the chunk (a different word count, a word split in two) give no match, so the three lines stay unpainted.
+// The three-line words (both ends included) at the chunk's place in the text, or null. The place is the one chunkPieces
+// paints (the first exact occurrence). The sentence's whitespace words must line up with the three lines' words (same
+// count), and the words there must read as the chunk's words; otherwise the three lines stay unpainted.
 export function chunkWordRange(
   three: ThreeLine,
+  text: string | null | undefined,
   chunk?: string | null,
 ): [number, number] | null {
-  const want = (chunk ?? "").split(/\s+/).map(norm).filter(Boolean);
-  if (want.length === 0) return null;
+  if (!text || !chunk) return null;
+  const at = text.indexOf(chunk);
+  if (at < 0) return null;
+  const count = (s: string): number => s.split(/\s+/).filter(Boolean).length;
+  if (count(text) !== three.words.length) return null;
+  const first = count(text.slice(0, at));
+  const want = chunk.split(/\s+/).filter(Boolean).map(norm);
+  if (want.length === 0 || first + want.length > three.words.length) return null;
   const have = three.words.map((w) => norm(w.syl.map((s) => s.en).join("")));
-  for (let i = 0; i + want.length <= have.length; i++) {
-    if (want.every((w, k) => have[i + k] === w))
-      return [i, i + want.length - 1];
-  }
-  return null;
+  return want.every((w, k) => have[first + k] === w) ? [first, first + want.length - 1] : null;
 }

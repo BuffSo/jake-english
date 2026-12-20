@@ -267,7 +267,7 @@ export function TalkFixScreen({ rp, end, sounds, soheeFace, onHome }: Props) {
             <Text style={styles.label}>{keepWords("이렇게 말해 보세요")}</Text>
             <View style={[styles.box, styles.now]}>
               {view === "open" && three && three !== "loading" ? (
-                <ThreeLineView three={three} bare chunk={line.chunk} />
+                <ThreeLineView three={three} bare chunk={line.chunk} text={line.text} />
               ) : (
                 <Text style={styles.lineText}>
                   <Chunked text={line.text} chunk={line.chunk} />
