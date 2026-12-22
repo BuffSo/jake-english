@@ -29,7 +29,7 @@ const home = {
 };
 
 test("the pictures shown later are loaded as soon as /home is back", () => {
-  // the front picture is on screen already; the others would first show as an empty circle
+  // the home screen's own picture is on screen already; the others would first show as an empty circle
   expect(laterPictures(home)).toEqual(["/assets/ryan-listening.png", "/assets/jake-front.png", "/j1.png", "/j2.png", "/r1.png", "/r2.png"]);
 });
 

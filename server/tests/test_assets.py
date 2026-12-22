@@ -49,8 +49,10 @@ def test_fresh_clone_serves_every_home_picture(tmp_path, engine, fake_voice, fak
                         whisper_model="", assets_dir=loaded.assets_dir)
     app = create_app(settings, Services(engine=engine, voice=fake_voice, whisper=fake_whisper))
     with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as c:
-        images = c.get("/home").json()["images"]
-        paths = [images["front"], images["listening"], images["jake"], images["sohee"]["face"],
+        home = c.get("/home").json()
+        assert home["videos"] == {}  # Ryan's talking videos are not in the repository (ADR-0018)
+        images = home["images"]
+        paths = [images["front"], images["still"], images["listening"], images["jake"], images["sohee"]["face"],
                  images["sohee"]["whisper"], *(p for pair in images["thinking"].values() for p in pair)]
         assert len(paths) == len(ASSETS)
         for path in paths:

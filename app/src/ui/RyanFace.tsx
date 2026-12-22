@@ -2,6 +2,7 @@
 // on the phone it cut off the top of his head (2026-11-05, user). So each picture is drawn at its own ratio inside
 // a clipping box and placed by hand: from the top for the portrait, on the face for the circle. Jake's front
 // picture has the same size and goes in the same circle (2026-11-06).
+import type { ReactNode } from "react";
 import { Image, StyleSheet, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
 
 import { FACE_BOX, type Face } from "./faces";
@@ -12,13 +13,23 @@ const H = 1024;
 
 type Source = ImageSourcePropType;
 
-// From the top of the head to the chest, as wide as the screen allows. `style`: the screen's own place for it, such
-// as a margin, or letting it shrink (the first screen).
-export function RyanPortrait({ source, style }: { source: Source; style?: StyleProp<ViewStyle> }) {
+// The place of Ryan's tall picture, as wide as the screen allows. `style`: the screen's own place for it, such as a
+// margin, or letting it shrink (the first screen). `label`: what a screen reader says for the picture.
+type FrameProps = { label: string; style?: StyleProp<ViewStyle> };
+export function RyanFrame({ label, style, children }: FrameProps & { children: ReactNode }) {
   return (
-    <View style={[styles.portrait, style]}>
-      <Image source={source} style={styles.fullWidth} />
+    <View style={[styles.portrait, style]} accessible accessibilityRole="image" accessibilityLabel={label}>
+      {children}
     </View>
+  );
+}
+
+// From the top of the head to the chest.
+export function RyanPortrait({ source, ...frame }: FrameProps & { source: Source }) {
+  return (
+    <RyanFrame {...frame}>
+      <Image source={source} style={styles.fullWidth} />
+    </RyanFrame>
   );
 }
 

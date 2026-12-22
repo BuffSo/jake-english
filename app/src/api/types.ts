@@ -99,7 +99,18 @@ export type Home = {
   };
   // jake: Jake's front picture, shown while his suggestion waits for the learner's pick (absent on an older server)
   // sohee: her face and whisper face; absent on a server from before the Sohee chance
-  images: { front: string; listening: string; jake?: string; thinking: Thinking; sohee?: { face: string; whisper: string } };
+  // still: Ryan in the scene of his talking videos (spec home-ryan-video), absent on an older server
+  images: {
+    front: string;
+    still?: string;
+    listening: string;
+    jake?: string;
+    thinking: Thinking;
+    sohee?: { face: string; whisper: string };
+  };
+  // Ryan saying `greeting` + `ask_mode` (opening) and `ask_again` (again). Only the ones the Mac has; absent on an
+  // older server. `homeVideo` picks
+  videos?: { opening?: string; again?: string };
   topics?: Topic[]; // absent on a server from before topics: use flow/situation `topicsOf`
 };
 export type Progress = { no: number; total: number }; // 「내 대사 no/total」

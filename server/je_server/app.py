@@ -5,6 +5,7 @@ import json
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
@@ -23,6 +24,7 @@ from .config import Settings
 from .engine import Engine, NotFound, TooLong
 from .asr import WhisperError
 from .models import Mode
+from .phrases import ASK_AGAIN_VIDEO, HOME_VIDEOS
 from .talk import CannotDrop, NoHint, Talks, TalkBusy, TalkEnded
 from .talk_history import BadName, TalkHistory
 from .tts import VoiceError
@@ -36,7 +38,9 @@ THINKING = {who: [f"{who}-thinking-{n}.png" for n in (1, 2)] for who in ("jake",
 # jake-front.png: Jake's face while his suggested situation waits for 「이걸로 할게요」 or 「다른 걸로요」 (2026-11-06 user)
 # Sohee's faces for the free talk (spec free-talk 2, 3): the face and the whisper face sit beside the thinking pair
 # (the thinking pair comes from THINKING above).
-ASSETS = {"ryan-front.png", "ryan-listening.png", "jake-front.png", "sohee-face.png", "sohee-whisper-face.png",
+# ryan-still.png: the first screen's Ryan, the same scene as his talking videos (spec home-ryan-video). ryan-front.png
+# stays for the app on a phone from before the videos.
+ASSETS = {"ryan-front.png", "ryan-still.png", "ryan-listening.png", "jake-front.png", "sohee-face.png", "sohee-whisper-face.png",
           *THINKING["jake"], *THINKING["ryan"], *THINKING["sohee"]}
 ID = r"^[0-9a-f]{12}$"
 KEY = r"^[0-9a-f]{64}$"
@@ -203,17 +207,32 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
         except OSError:
             return f"/assets/{name}"
 
+    videos_dir = settings.data_dir / "videos"  # Ryan's talking videos, not in the repository (ADR-0018)
+
+    def versioned(folder: Path, route: str, name: str) -> str | None:
+        # like `picture`, but None when the file is not there: the app must know to fall back to the picture and sounds
+        try:
+            return f"{route}/{name}?v={(folder / name).stat().st_mtime_ns}"
+        except OSError:
+            return None
+
+    def present(paths: dict[str, str | None]) -> dict[str, str]:
+        return {n: path for n, path in paths.items() if path is not None}
+
     @router.get("/home")
     async def home() -> dict:
         # The app asks this once per start, so each ask takes Ryan's next greeting (spec home-greeting-variety). async,
         # not run in a thread: two asks at the same time must not read the same turn.
         e = engine()
-        greeting, question = e.home_opening()
+        greeting, question, video = e.home_opening()
         lines = {"greeting": greeting, "ask_mode": question}
         for n in ("ask_again", "ask_recommend", "ask_topic", "ask_how", "ask_pick", "ask_describe"):
             lines[n] = e.said(n)
         return {"lines": {n: s.model_dump() for n, s in lines.items()}, "topics": topics.public(),
+                "videos": present({"opening": versioned(videos_dir, "/videos", video),
+                                   "again": versioned(videos_dir, "/videos", ASK_AGAIN_VIDEO)}),
                 "images": {"front": picture("ryan-front.png"), "listening": picture("ryan-listening.png"),
+                           **present({"still": versioned(settings.assets_dir, "/assets", "ryan-still.png")}),
                            "jake": picture("jake-front.png"),
                            "thinking": {who: [picture(n) for n in names] for who, names in THINKING.items()},
                            "sohee": {"face": picture("sohee-face.png"), "whisper": picture("sohee-whisper-face.png")}}}
@@ -224,6 +243,13 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
         if name not in ASSETS or not path.is_file():
             raise ApiError(404, "not_found")
         return FileResponse(path, media_type="image/png")
+
+    @router.get("/videos/{name}")
+    def video_file(name: str):
+        path = videos_dir / name
+        if name not in HOME_VIDEOS or not path.is_file():
+            raise ApiError(404, "not_found")
+        return FileResponse(path, media_type="video/mp4")
 
     # The app's own updates (spec app-auto-update). Read from disk on every request: publishing needs no restart.
     @router.get("/app-update/latest")

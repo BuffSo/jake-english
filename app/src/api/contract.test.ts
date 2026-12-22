@@ -4,6 +4,7 @@ import * as path from "path";
 import { NAME_MAX } from "../flow/talkHistory";
 import { NdjsonSplitter } from "./ndjson";
 import {
+  type Home,
   EVENT_TYPES,
   FIX_KEYS,
   HEARD_TRY_KEYS,
@@ -30,7 +31,9 @@ import lineUser from "../../../contract/line-user.json";
 import summary from "../../../contract/summary.json";
 import past from "../../../contract/past.json";
 import saved from "../../../contract/saved.json";
+import { homeVideo } from "../flow/homeLines";
 import homeTopics from "../../../contract/home-topics.json";
+import homeVideoExample from "../../../contract/home-video.json";
 import resume from "../../../contract/resume.json";
 import talk from "../../../contract/talk.json";
 import talkEnd from "../../../contract/talk-end.json";
@@ -83,6 +86,12 @@ test("home topics example has the keys the situation screen reads", () => {
     expect(sorted(Object.keys(t))).toEqual(sorted(TOPIC_KEYS));
     for (const p of t.picks) expect(sorted(Object.keys(p))).toEqual(sorted(PICK_KEYS));
   }
+});
+
+test("home video example gives the first screen both of Ryan's videos", () => {
+  const home = homeVideoExample as unknown as Pick<Home, "images" | "videos">;
+  expect(homeVideo(home, false)).toBe("/videos/open-1.mp4?v=1");
+  expect(homeVideo(home, true)).toBe("/videos/again.mp4?v=1");
 });
 
 test("resume example has the keys the situation screen reads", () => {

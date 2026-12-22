@@ -1,6 +1,6 @@
 import re
 
-from je_server.phrases import ENGLISH_PHRASES, HOME_OPENINGS, PHRASES
+from je_server.phrases import ASK_AGAIN_VIDEO, ENGLISH_PHRASES, HOME_OPENINGS, HOME_VIDEOS, PHRASES
 
 
 def test_jake_is_the_one_who_recommends():
@@ -11,8 +11,8 @@ def test_jake_is_the_one_who_recommends():
 def test_greeting_does_not_name_the_learner():
     # 2026-11-05 the user: leave the name out (later it should be the signed-in person's name) and have Ryan
     # introduce himself instead
-    for greeting, _ in HOME_OPENINGS:
-        assert "Jake" not in greeting and "Ryan" in greeting
+    for o in HOME_OPENINGS:
+        assert "Jake" not in o.greeting and "Ryan" in o.greeting
 
 
 def test_asking_again_neither_greets_nor_assumes_a_finished_roleplay():
@@ -20,7 +20,7 @@ def test_asking_again_neither_greets_nor_assumes_a_finished_roleplay():
     # again. The app cannot tell why the learner came back (done, or left halfway), so no 「수고했어요」.
     again = ENGLISH_PHRASES["ask_again"]
     assert "Hi" not in again and "Ryan" not in again and "job" not in again.lower()
-    assert again not in [question for _, question in HOME_OPENINGS]
+    assert again not in [o.question for o in HOME_OPENINGS]
 
 
 def test_ryan_asks_and_greets_in_english():
@@ -47,12 +47,18 @@ def test_corrections_and_problem_notices_stay_korean():
 
 
 def test_three_openings_in_the_order_the_user_picked():
-    # spec home-greeting-variety: three pairs taken in turn (user), none tied to the time of day (user)
+    # spec home-greeting-variety: three pairs taken in turn (user), none tied to the time of day (user). Each has the
+    # video in which he says it (spec home-ryan-video)
     assert HOME_OPENINGS == (
-        ("Hi, I'm Ryan. Good to see you again.", "What do you want to practice today?"),
-        ("Hi, it's Ryan. I'm glad you're here.", "What do you want to start with?"),
-        ("Hey, Ryan here. I'm ready when you are.", "What would you like to do first?"),
+        ("Hi, I'm Ryan. Good to see you again.", "What do you want to practice today?", "open-1.mp4"),
+        ("Hi, it's Ryan. I'm glad you're here.", "What do you want to start with?", "open-2.mp4"),
+        ("Hey, Ryan here. I'm ready when you are.", "What would you like to do first?", "open-3.mp4"),
     )
+
+
+def test_the_first_screen_has_four_videos():
+    assert ASK_AGAIN_VIDEO == "again.mp4"
+    assert HOME_VIDEOS == {"open-1.mp4", "open-2.mp4", "open-3.mp4", "again.mp4"}
 
 
 def test_ryan_does_not_say_roleplay():
