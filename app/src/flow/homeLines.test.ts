@@ -6,7 +6,6 @@ const lines: Home["lines"] = {
   greeting: said("greeting"),
   ask_mode: said("ask_mode"),
   ask_again: said("ask_again"),
-  ask_situation: said("ask_situation"),
   ask_recommend: said("ask_recommend"),
   ask_topic: said("ask_topic"),
   ask_how: said("ask_how"),

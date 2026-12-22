@@ -420,9 +420,9 @@ async def test_fixed_phrases_follow_the_reference(engine, fake_voice):
     from je_server.phrases import HOME_OPENINGS, PHRASES
 
     fake_voice.refs = NEW_REFS
-    assert engine.said("ask_topic").audio == fake_voice.key("ryan", "korean", PHRASES["ask_topic"])
-    assert engine.said("ask_topic").audio != audio_key("ryan", "korean", PHRASES["ask_topic"])
-    # the first screen's English lines too (spec home-greeting-english)
+    assert engine.said("no_speech").audio == fake_voice.key("ryan", "korean", PHRASES["no_speech"])
+    assert engine.said("no_speech").audio != audio_key("ryan", "korean", PHRASES["no_speech"])
+    # the English lines too (spec home-greeting-english)
     greeting = engine.home_opening()[0]
     assert greeting.audio == fake_voice.key("ryan", "english", HOME_OPENINGS[0][0])
     assert greeting.audio != audio_key("ryan", "english", HOME_OPENINGS[0][0])

@@ -1,10 +1,11 @@
-from je_server.phrases import HOME_OPENINGS, HOME_PHRASES, PHRASES
+import re
+
+from je_server.phrases import ENGLISH_PHRASES, HOME_OPENINGS, PHRASES
 
 
 def test_jake_is_the_one_who_recommends():
     # 2026-11-05 the user: the recommendation comes from Jake, not Ryan, so Ryan says Jake will suggest one
-    assert "제이크" in PHRASES["ask_situation"] and "제이크" in PHRASES["ask_recommend"]
-    assert "추천해 드릴" not in PHRASES["ask_situation"] + PHRASES["ask_recommend"]
+    assert "Jake" in ENGLISH_PHRASES["ask_recommend"]
 
 
 def test_greeting_does_not_name_the_learner():
@@ -17,24 +18,32 @@ def test_greeting_does_not_name_the_learner():
 def test_asking_again_neither_greets_nor_assumes_a_finished_roleplay():
     # 2026-11-06 the user: Ryan greets once, when the app starts; coming back to the first screen he only asks
     # again. The app cannot tell why the learner came back (done, or left halfway), so no 「수고했어요」.
-    again = HOME_PHRASES["ask_again"]
+    again = ENGLISH_PHRASES["ask_again"]
     assert "Hi" not in again and "Ryan" not in again and "job" not in again.lower()
     assert again not in [question for _, question in HOME_OPENINGS]
 
 
-def test_topic_steps_have_ryans_lines():
-    # spec situation-topics 6: topic, how to pick, the list, describing it
-    assert PHRASES["ask_topic"] == "어떤 주제로 연습해 볼까요?"
-    assert PHRASES["ask_how"] == "어떻게 상황을 정할까요?"
-    assert PHRASES["ask_pick"] == "해 보고 싶은 상황을 골라 주세요."
-    assert PHRASES["ask_describe"] == "어떤 상황인지 말하거나 써 주세요."
+def test_ryan_asks_and_greets_in_english():
+    # spec ryan-questions-english (user): what Ryan asks and greets with is English, on the first screen, in the
+    # situation steps and at the end of a conversation. The words are the ones the user approved.
+    assert ENGLISH_PHRASES == {
+        "ask_again": "What do you want to practice next?",
+        "ask_topic": "What topic do you want to practice?",
+        "ask_how": "How do you want to choose a situation?",
+        "ask_pick": "Pick a situation you want to try.",
+        "ask_describe": "Tell me about the situation. You can speak or type.",
+        "ask_recommend": "Do you want Jake to suggest one?",
+        "closing_retry": "We're done! Nice work. Do you want to try the tricky lines again?",
+        "closing_clean": "We're done! Nice work. You did really well today.",
+        "closing_plain": "We're done! See you next time.",
+    }
 
 
-def test_first_screen_lines_are_english():
-    # spec home-greeting-english: Ryan greets and asks in English, so each start is a bit of English to hear; what to
-    # practise, not how to talk (spec review-screens 1: 「복습하기」 is not a way of talking)
-    assert HOME_PHRASES == {"ask_again": "What do you want to practice next?"}
-    assert not set(HOME_PHRASES) & set(PHRASES)
+def test_corrections_and_problem_notices_stay_korean():
+    # the other half of the rule (user): one name is never in both tables, so it has one language
+    assert set(PHRASES) == {"no_speech", "retry_offscript", "claude_down", "too_long", "talk_no_fixes"}
+    assert all(re.search(r"[가-힣]", text) for text in PHRASES.values())
+    assert not set(ENGLISH_PHRASES) & set(PHRASES)
 
 
 def test_three_openings_in_the_order_the_user_picked():
@@ -46,24 +55,21 @@ def test_three_openings_in_the_order_the_user_picked():
     )
 
 
-def test_ryan_says_daehwa_not_roleplay():
+def test_ryan_does_not_say_roleplay():
     # spec review-screens 6: on screen and in Ryan's fixed lines the roleplay is 「대화」
-    assert PHRASES["closing_retry"].startswith("대화 끝! 수고했어요.")
-    assert PHRASES["closing_clean"].startswith("대화 끝! 수고했어요.")
-    assert not [k for k, v in PHRASES.items() if "역할극" in v]
+    assert not [t for t in PHRASES.values() if "역할극" in t]
+    assert not [t for t in ENGLISH_PHRASES.values() if "role" in t.lower()]
 
 
 def test_plain_closing_does_not_praise():
     # spec record-cancel-skip 3: no line was said, so nothing the Mac heard to praise
-    assert PHRASES["closing_plain"] == "대화 끝! 수고했어요."
-    assert "잘했어요" not in PHRASES["closing_plain"]
+    plain = ENGLISH_PHRASES["closing_plain"].lower()
+    assert "nice work" not in plain and "well" not in plain
 
 
 def test_openers_ask_what_to_talk_about():
     # spec talk-polish 3: the first question asks what the learner wants to talk about (user), four of the same
     # meaning taken in turn (AI), easy English, no Korean
-    import re
-
     from je_server.phrases import TALK_OPENERS
 
     assert TALK_OPENERS == (
@@ -85,8 +91,6 @@ def test_ryan_offers_topics_when_the_learner_has_none():
 
 
 def test_talk_phrases():
-    import re
-
     from je_server.phrases import TALK_PHRASES
 
     # inside a free talk Ryan speaks only English (2026-11-08 user): easy English lines, apart from the Korean table

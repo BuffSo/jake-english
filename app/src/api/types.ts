@@ -91,7 +91,6 @@ export type Home = {
     greeting: Said;
     ask_mode: Said;
     ask_again?: Said;
-    ask_situation: Said;
     ask_recommend: Said;
     ask_topic?: Said;
     ask_how?: Said;
