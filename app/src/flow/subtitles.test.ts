@@ -138,6 +138,15 @@ describe("withNewBubbles", () => {
     expect(withNewBubbles(open, [ryan(0), me(1), ryan(2)], true)).toBe(open);
   });
 
+  test("a Ryan bubble with a say sentence and its key chunk takes the choice, the bubble itself untouched", () => {
+    const say = { idx: 1, text: "I had a picnic.", parts: [], chunk: "had a picnic" };
+    const withSay: TalkBubble = { kind: "ryan", idx: 0, text: "Hi there.", parts: [], heard: null, say };
+    const bubbles = Object.freeze([Object.freeze(withSay)]);
+    expect(withNewBubbles({}, bubbles, true)).toEqual({ 0: true });
+    expect(withNewBubbles({}, bubbles, false)).toEqual({ 0: false });
+    expect(bubbles[0]).toEqual({ kind: "ryan", idx: 0, text: "Hi there.", parts: [], heard: null, say: { ...say } });
+  });
+
   test("a bubble keeps its state when the remembered choice changes", () => {
     const open = withNewBubbles({}, [ryan(0)], true);
     expect(withNewBubbles(open, [ryan(0), me(1), ryan(2)], false)).toEqual({ 0: true, 2: false });
