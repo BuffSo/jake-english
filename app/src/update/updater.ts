@@ -1,7 +1,7 @@
 // The app update flow (spec app-auto-update 「흐름」): ask the Mac for the newest version, download it on wifi (ask
 // first on mobile data), check its size and md5, and open Android's installer when 「설치」 is tapped. The device
-// parts come in as `UpdateDeps` (device.ts on the phone, plain objects in the tests). A check and a download never
-// run side by side; nothing here throws to the screen: a failure leaves the band quiet or on 「다시 시도」.
+// parts come in as `UpdateDeps` (device.ts on the phone, plain objects in the tests). Checks and taps run one after
+// another, never side by side; nothing here throws to the screen: a failure leaves the band quiet or on 「다시 시도」.
 import {
   type Latest,
   type Memo,
@@ -45,7 +45,8 @@ const IDLE: Phase = { kind: "idle" };
 export function createUpdater(deps: UpdateDeps): Updater {
   let phase: Phase = IDLE;
   let lastCheckAt: number | null = null;
-  let running: Promise<void> | null = null;
+  let tail: Promise<void> = Promise.resolve();
+  let checking: Promise<void> | null = null;
   const subscribers = new Set<() => void>();
 
   function set(next: Phase) {
@@ -53,16 +54,20 @@ export function createUpdater(deps: UpdateDeps): Updater {
     for (const fn of subscribers) fn();
   }
 
-  // one at a time: a second call while one runs gets the same promise
-  function alone(work: () => Promise<void>): Promise<void> {
-    if (!running) {
-      running = work()
-        .catch(() => {}) // a broken disk or module must not reach the screen
-        .finally(() => {
-          running = null;
-        });
+  // one at a time, in order: a tap during a check (「✕」, 「받기」) is done after it, not dropped
+  function queue(work: () => Promise<void>): Promise<void> {
+    tail = tail.then(work).catch(() => {}); // a broken disk or module must not reach the screen
+    return tail;
+  }
+
+  // a second check asked for while one waits or runs gets the same promise
+  function checkOnce(): Promise<void> {
+    if (!checking) {
+      checking = queue(runCheck).finally(() => {
+        checking = null;
+      });
     }
-    return running;
+    return checking;
   }
 
   async function removeStale(installed: number, keep: number | "newer" | null) {
@@ -96,9 +101,9 @@ export function createUpdater(deps: UpdateDeps): Updater {
     }
     // a file that does not match the manifest: held for a day so each check does not fetch 22MB again
     await deps.deleteFile(part).catch(() => {});
-    const memo = await deps.loadMemo();
-    await deps.saveMemo({ ...memo, bad: { versionCode: vc, at: deps.now() } });
     set({ kind: "failed", latest });
+    const memo = await deps.loadMemo().catch(() => null);
+    if (memo) await deps.saveMemo({ ...memo, bad: { versionCode: vc, at: deps.now() } }).catch(() => {});
   }
 
   async function runCheck() {
@@ -146,14 +151,26 @@ export function createUpdater(deps: UpdateDeps): Updater {
         subscribers.delete(fn);
       };
     },
-    check: () => alone(runCheck),
+    check: checkOnce,
     onActive() {
-      if (checkOnActive(lastCheckAt, deps.now())) void alone(runCheck);
+      if (checkOnActive(lastCheckAt, deps.now())) void checkOnce();
     },
-    // 「받기」 and 「다시 시도」: by hand, so a version held for a bad file is fetched too
+    // 「받기」 and 「다시 시도」: by hand, so a version held for a bad file is fetched too. The newest is asked again
+    // first: the shown version's apk is gone from the Mac once a newer one is published.
     download: () =>
-      alone(async () => {
-        if (phase.kind === "ask" || phase.kind === "failed") await fetchFile(phase.latest);
+      queue(async () => {
+        if (phase.kind !== "ask" && phase.kind !== "failed") return;
+        const fresh = await deps.latest().catch(() => null);
+        if (fresh && fresh.versionCode !== phase.latest.versionCode) {
+          const installed = await deps.installed();
+          if (fresh.versionCode <= installed) {
+            await removeStale(installed, null);
+            set(IDLE);
+            return;
+          }
+          await removeStale(installed, fresh.versionCode);
+        }
+        await fetchFile(fresh ?? phase.latest);
       }),
     async install() {
       if (phase.kind !== "ready") return;
@@ -163,7 +180,7 @@ export function createUpdater(deps: UpdateDeps): Updater {
     },
     // 「✕」: that version stays hidden for a day
     later: () =>
-      alone(async () => {
+      queue(async () => {
         if (phase.kind === "idle" || phase.kind === "downloading") return;
         const memo = await deps.loadMemo();
         await deps.saveMemo({ ...memo, later: { versionCode: phase.latest.versionCode, at: deps.now() } });

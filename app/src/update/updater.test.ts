@@ -283,3 +283,55 @@ test("a download that cannot be renamed does not stay on 받는 중", async () =
   expect(u.phase()).toEqual({ kind: "failed", latest: NEW });
   expect(f.files.has(partName(VC))).toBe(false);
 });
+
+test("받기 after a newer version went up fetches the newer one", async () => {
+  const f = fake({ wifi: false });
+  const u = createUpdater(f);
+  await u.check();
+  expect(u.phase()).toEqual({ kind: "ask", latest: NEW });
+  const NEWER = { ...NEW, versionCode: VC + 1 }; // the shown version's apk is gone from the Mac
+  f.latestValue = NEWER;
+  await u.download();
+  expect(f.downloads).toEqual([partName(VC + 1)]);
+  expect(u.phase()).toEqual({ kind: "ready", latest: NEWER, tapped: false });
+});
+
+test("다시 시도 when the newest is no longer newer than the installed app goes quiet", async () => {
+  const f = fake({ failDownload: true });
+  const u = createUpdater(f);
+  await u.check();
+  expect(u.phase().kind).toBe("failed");
+  f.latestValue = { ...NEW, versionCode: f.installedVc };
+  await u.download();
+  expect(u.phase()).toEqual({ kind: "idle" });
+});
+
+test("a tap during a check is done after it, not dropped", async () => {
+  let open!: () => void;
+  const gate = new Promise<void>((r) => (open = r));
+  const f = fake();
+  const u = createUpdater(f);
+  await u.check(); // ready
+  f.latest = async () => {
+    await gate;
+    return f.latestValue;
+  };
+  const checking = u.check();
+  const closing = u.later(); // 「✕」 while the check waits for the Mac
+  open();
+  await Promise.all([checking, closing]);
+  expect(f.memo.later).toEqual({ versionCode: VC, at: f.clock });
+  expect(u.phase()).toEqual({ kind: "idle" });
+});
+
+test("a memo that cannot be written does not leave the band on 받는 중", async () => {
+  const f = fake({
+    badFile: true,
+    saveMemo: async () => {
+      throw new Error("disk");
+    },
+  });
+  const u = createUpdater(f);
+  await u.check();
+  expect(u.phase()).toEqual({ kind: "failed", latest: NEW });
+});
