@@ -44,6 +44,22 @@ server/scripts/autostart.sh status
 - 서버가 내주는 이름은 `je_server/app.py`의 `ASSETS`다. 그림을 더하거나 바꿀 때는 파일과 목록을 함께 고친다. `tests/test_assets.py`가 목록의 이름마다 PNG가 있는지, 폴더에 목록 밖 파일이 없는지 본다.
 - 만드는 방법과 넣기 전에 볼 것은 `docs/guide/ASSET_제미나이로_얼굴_그림_만들기_20261106.md` 「앱 그림 바꾸기」.
 
+## 라이언의 말하는 영상
+
+첫 화면에서 라이언이 인사하고 묻는 영상이다. 저장소에는 없다. 앱 데이터 폴더(「녹음과 기록」) 안에 `videos/`를 만들고 아래 이름으로 넣으면 서버가 `/videos/<이름>`으로 내준다(ADR-0018).
+
+| 파일 | 라이언이 하는 말 |
+|---|---|
+| `open-1.mp4` | Hi, I'm Ryan. Good to see you again. What do you want to practice today? |
+| `open-2.mp4` | Hi, it's Ryan. I'm glad you're here. What do you want to start with? |
+| `open-3.mp4` | Hey, Ryan here. I'm ready when you are. What would you like to do first? |
+| `again.mp4` | What do you want to practice next? |
+
+- 영상이 없어도 앱은 돈다. 없는 영상은 멈춘 그림(`server/assets/ryan-still.png`)과 라이언의 목소리로 대신한다. 넷 가운데 일부만 있어도 된다.
+- 영상은 그림과 같은 장면이어야 한다. 앱은 그림 위에 영상을 겹쳐 보이고 끝나면 그림으로 돌아온다. 크기는 그림과 같은 비율(4:5)이고, 15초가 넘으면 앱이 멈춘다.
+- 같은 이름으로 덮어쓰면 폰이 새 영상을 받는다. 서버를 다시 띄우지 않아도 된다.
+- 말과 이름의 짝은 `je_server/phrases.py`의 `HOME_OPENINGS`와 `ASK_AGAIN_VIDEO`다. 말을 바꾸면 영상도 새로 만든다. 만들기 전이면 영상 이름을 새 이름으로 바꿔 둔다. 그러지 않으면 옛 영상이 다른 말을 한다.
+
 ## Claude 모델 고르기
 
 `server/.env`의 다섯 줄로 모델을 고른다. 비우면 기본값이고, 바꾸면 서버를 다시 띄운다.
