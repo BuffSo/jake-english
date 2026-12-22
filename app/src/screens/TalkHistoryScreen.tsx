@@ -25,6 +25,7 @@ import {
   rowTitle,
   rowWhen,
   savedOnTalk,
+  withName,
 } from "../flow/talkHistory";
 import { BackButton, useBackKey } from "../ui/BackButton";
 import { Button } from "../ui/Button";
@@ -87,7 +88,7 @@ export function TalkHistoryScreen({ row, sounds, dispatch }: Props) {
   function practise(lines: number[]) {
     if (!rp) return;
     sounds.clear();
-    dispatch({ type: "practiseTalk", roleplay: rp, order: lines });
+    dispatch({ type: "practiseTalk", roleplay: withName(rp, name), order: lines });
   }
   const practiseFrom = (idx: number) => practise(orderFrom(order, idx));
   // nothing is live here, so a 🔊 may play whenever the screen is open; Sohee by herself only with nothing playing

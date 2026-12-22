@@ -55,6 +55,12 @@ export function freshRow(row: TalkRow, got: TalkRow | null): TalkRow {
   return got ?? row;
 }
 
+// The record to practise, under the name the opened talk shows: it was fetched before any ✎, and the practice screen
+// reads the name from it (spec talk-history 4, 9).
+export function withName(rp: Roleplay, name: string | null): Roleplay {
+  return name ? { ...rp, name } : rp;
+}
+
 // what I first said stands in for a talk that has no name yet (spec 2)
 export function rowTitle(row: TalkRow): string {
   return row.title ?? `“${row.first}”`;

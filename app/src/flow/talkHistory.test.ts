@@ -1,6 +1,6 @@
 import type { Roleplay, SavedItem, ScriptLine, TalkRow } from "../api/types";
 import talk from "../../../contract/talk.json";
-import { deleteNotice, freshRow, historyBubbles, historyFixes, nameToSave, orderFrom, practiceOrder, rowTitle, rowWhen, savedOnTalk } from "./talkHistory";
+import { deleteNotice, freshRow, historyBubbles, historyFixes, nameToSave, orderFrom, practiceOrder, rowTitle, rowWhen, savedOnTalk, withName } from "./talkHistory";
 
 const rp = talk as unknown as Roleplay;
 const line = (idx: number, over: Partial<ScriptLine>): ScriptLine => ({
@@ -130,6 +130,12 @@ test("the saved count of the delete notice is what the phone has now", () => {
 test("freshRow takes the Mac's row of now, else the list's", () => {
   expect(freshRow(row, { ...row, title: "새 이름", recordings: 11, saved: 3 })).toEqual({ ...row, title: "새 이름", recordings: 11, saved: 3 });
   expect(freshRow(row, null)).toBe(row);
+});
+
+// the practice screen shows the record's name, which a ✎ on the opened talk does not change (spec talk-history 4, 9)
+test("withName puts the name on screen into the record that is practised", () => {
+  expect(withName({ ...rp, name: "옛 이름" }, "새 이름").name).toBe("새 이름");
+  expect(withName(rp, null)).toBe(rp);
 });
 
 test("delete notice", () => {
