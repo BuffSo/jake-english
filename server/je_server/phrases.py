@@ -23,7 +23,7 @@ PHRASES: dict[str, str] = {
 }
 
 # Ryan's greeting and questions on the first screen: English, in Ryan's English voice, so each start of the app is a bit
-# of English to hear; his tips and feedback stay Korean (spec docs/superpowers/specs/2026-12-22-home-greeting-english-
+# of English to hear; his feedback stays Korean (spec docs/superpowers/specs/2026-12-22-home-greeting-english-
 # design.md). Shown as they are, English only. The names are the ones `/home` gave when they were Korean.
 HOME_PHRASES: dict[str, str] = {
     "greeting": "Hi, I'm Ryan. Good to see you again.",
@@ -57,16 +57,4 @@ TALK_OPENERS: tuple[str, ...] = (
     "Hey! What do you feel like talking about today?",
     "Hi there! Is there anything you'd like to talk about?",
     "Hello! What's on your mind today? We can talk about anything.",
-)
-
-# Ryan's shadowing tip: one of these, in turn, said after the question on the day's first start, voice only (spec
-# docs/superpowers/specs/2026-11-08-ryan-shadowing-tip-design.md 2, 3). Each has the word 「섀도잉」 (user). Wording: no
-# figures of speech, never the same thing twice, a length Ryan says comfortably (user, spec 1). Apart from PHRASES:
-# those are always the same, these are not.
-TIPS: tuple[str, ...] = (
-    "섀도잉은 소리 내서 여러 번 해야 입에 붙어요.",
-    "섀도잉을 하면 듣기도 늘어요. 내가 낼 수 있는 소리는 귀에도 잘 들리거든요.",
-    "섀도잉은 따라 한 내 소리를 다시 들어 볼 때 더 늘어요.",
-    "같은 문장을 섀도잉으로 여러 번 말하다 보면, 실제로 말할 때 자신감이 붙어요.",
-    "섀도잉하기 전에, 어디를 세게 읽고 어디를 이어 읽는지 잘 들어 보세요.",
 )

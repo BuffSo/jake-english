@@ -4,14 +4,14 @@ import { createHomeLoad, leaveHome } from "./homeActions";
 const home = { lines: {}, images: {} } as unknown as Home;
 
 test("leaving the first screen stops Ryan before the next screen opens", () => {
-  // final review: the tip plays after the question, while the cards can be pressed; 「복습하기」 has no Ryan
+  // final review: the cards can be pressed while Ryan still speaks; 「복습하기」 has no Ryan
   const calls: string[] = [];
   leaveHome({ clear: () => calls.push("clear") }, () => calls.push("go"));
   expect(calls).toEqual(["clear", "go"]);
 });
 
 test("a second retry while the first is asking the Mac sends no second /home", async () => {
-  // final review: `/home?tip=1` now uses up the day's tip, so a double tap on 「다시 시도」 could lose it
+  // a double tap on 「다시 시도」 must not ask the Mac twice (REVIEW.md 「앱 화면」)
   let answer: (h: Home) => void = () => {};
   const getHome = jest.fn(() => new Promise<Home>((r) => (answer = r)));
   const onHome = jest.fn();
