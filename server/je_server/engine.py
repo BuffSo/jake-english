@@ -802,8 +802,11 @@ class Engine:
             found = self._resolve(s)
             if found is not None:
                 rp, line = found
-                out.append({"key": s.key, "rp_id": rp.id, "idx": line.idx, "speaker": line.speaker, "text": line.text,
-                            "title_ko": rp.frame.title_ko, "at": s.at})
+                item = {"key": s.key, "rp_id": rp.id, "idx": line.idx, "speaker": line.speaker, "text": line.text,
+                        "title_ko": rp.frame.title_ko, "at": s.at}
+                if line.chunk is not None:  # the key chunk to paint, when the line has one (key-chunk spec 3)
+                    item["chunk"] = line.chunk
+                out.append(item)
         return out
 
     def _resolve(self, s: Saved) -> tuple[Roleplay, ScriptLine] | None:

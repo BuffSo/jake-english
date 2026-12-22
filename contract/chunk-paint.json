@@ -1,0 +1,32 @@
+[
+  {
+    "sentence": "I'm thinking of going camping this weekend.",
+    "chunk": "i’m Thinking of",
+    "piece": "I'm thinking of",
+    "at": 0
+  },
+  {
+    "sentence": "I bought a lottery ticket, and it cost a lot.",
+    "chunk": "a lot",
+    "piece": null,
+    "at": null
+  },
+  {
+    "sentence": "go, there and go there.",
+    "chunk": "go there",
+    "piece": "go there",
+    "at": 14
+  },
+  {
+    "sentence": "I'm thinking of going camping this weekend.",
+    "chunk": "this weekend",
+    "piece": "this weekend",
+    "at": 30
+  },
+  {
+    "sentence": "We can go there, then go there again.",
+    "chunk": "Go There again",
+    "piece": "go there again",
+    "at": 22
+  }
+]

@@ -92,6 +92,9 @@ class ScriptLine(BaseModel):
     # how many sentences of the answer were heard when I cut it off; None when heard to the end
     heard_upto: int | None = None
     fix: Fix | None = None
+    # the stretch of `text` to paint as the key chunk (spec key-chunk-design 3), the sentence's own letters; only a
+    # sentence to say and a corrected sentence have it
+    chunk: str | None = None
     hint: Hint | None = None  # free talk only, on Ryan's reply: Sohee chance (spec free-talk-design 9)
     # free talk only, on my English turn said from a full sentence given on Ryan's reply right before it: Sohee
     # chance's full sentence (spec free-talk-design 9 「그 문장을 말하면」) or Ryan's `say` sentence (`given_by`).
@@ -114,6 +117,8 @@ class ScriptLine(BaseModel):
             out.pop("given_by", None)
         if not self.dropped:
             out.pop("dropped", None)
+        if self.chunk is None:
+            out.pop("chunk", None)
         return out
 
 

@@ -31,6 +31,8 @@ export type ScriptLine = {
   dropped?: boolean;
   // who gave the sentence of a turn: Ryan's say-it sentence, or Sohee's chance (the key is absent for Sohee)
   given_by?: "sohee" | "ryan";
+  // the reusable chunk of a say or fix line, in the sentence's own letters (spec key-chunk); absent when there is none
+  chunk?: string;
 };
 export type Frame = { title_ko: string; user_role_ko: string; ryan_role_ko: string; place_ko: string; goal_ko: string };
 export type Issue = { target: string; heard: string; sound: [string, string] | null; explain: string };
@@ -68,7 +70,7 @@ export type Roleplay = {
 };
 export type Said = { text: string; audio: string };
 // the sentence Ryan gave to say at the end of a reply (spec talk-say-it); `parts` is its sound
-export type SayLine = { idx: number; text: string; parts: Said[] };
+export type SayLine = { idx: number; text: string; parts: Said[]; chunk?: string };
 // thinking-face picture paths per person, cross-faded while the app waits (/home `images.thinking`)
 export type Thinking = { jake: string[]; ryan: string[]; sohee?: string[] };
 // Sohee chance (spec free-talk-design): Korean meaning + sentence starters, then the full sentence on request
@@ -130,7 +132,7 @@ export type HeardTry = { idx: number; heard: string; n: number };
 // read as left mid-way.
 export type Resume = { roleplay: Roleplay; at: number; progress: Progress; said: HeardTry[]; ended?: boolean };
 // a saved sentence and the line it was saved from (spec review-practice 5, 6)
-export type SavedItem = { key: string; rp_id: string; idx: number; speaker: Speaker; text: string; title_ko: string; at: string };
+export type SavedItem = { key: string; rp_id: string; idx: number; speaker: Speaker; text: string; title_ko: string; at: string; chunk?: string };
 export type AttemptEvent =
   // n: the recording just saved on the Mac, to play it back (spec three-line-listen 7); absent on an older server
   | { type: "heard"; text: string; followed: boolean; n?: number }
@@ -180,8 +182,8 @@ export const HEARD_TRY_KEYS = ["idx", "heard", "n"] as const;
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 export const KEYS_MATCH: [
   Same<keyof Roleplay, (typeof ROLEPLAY_KEYS)[number]>,
-  // `dropped` is only on a dropped line (spec talk-resay 3) and `given_by` only on a turn given by Ryan, so they are not in the contract's key list
-  Same<keyof Omit<ScriptLine, "dropped" | "given_by">, (typeof LINE_KEYS)[number]>,
+  // `dropped` is only on a dropped line (spec talk-resay 3) and `given_by` only on a turn given by Ryan and `chunk` only on a line that has one, so they are not in the contract's key list
+  Same<keyof Omit<ScriptLine, "dropped" | "given_by" | "chunk">, (typeof LINE_KEYS)[number]>,
   Same<keyof Syllable, (typeof SYLLABLE_KEYS)[number]>,
   Same<AttemptEvent["type"], (typeof EVENT_TYPES)[number]>,
   Same<keyof Summary, (typeof SUMMARY_KEYS)[number]>,
@@ -189,7 +191,8 @@ export const KEYS_MATCH: [
   Same<keyof Try["issues"][number], (typeof ISSUE_KEYS)[number]>,
   Same<keyof TranscriptLine, (typeof TRANSCRIPT_KEYS)[number]>,
   Same<keyof PastItem, (typeof PAST_KEYS)[number]>,
-  Same<keyof SavedItem, (typeof SAVED_KEYS)[number]>,
+  // `chunk` is only on a saved sentence that has one (spec key-chunk)
+  Same<keyof Omit<SavedItem, "chunk">, (typeof SAVED_KEYS)[number]>,
   Same<keyof Topic, (typeof TOPIC_KEYS)[number]>,
   Same<keyof Topic["picks"][number], (typeof PICK_KEYS)[number]>,
   Same<keyof Resume, (typeof RESUME_KEYS)[number]>,

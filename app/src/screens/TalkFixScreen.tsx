@@ -21,6 +21,7 @@ import { mayListen } from "../flow/state";
 import { canTry, fixCount, fixInitial, fixMessageIsError, fixReduce, isLastFix, nextLabel, soheeLine } from "../flow/talkFix";
 import { BackButton, useBackKey } from "../ui/BackButton";
 import { Button } from "../ui/Button";
+import { Chunked } from "../ui/Chunked";
 import { HeardLine } from "../ui/HeardLine";
 import { heardKey } from "../ui/heardView";
 import { InRowButton } from "../ui/InRowButton";
@@ -266,9 +267,11 @@ export function TalkFixScreen({ rp, end, sounds, soheeFace, onHome }: Props) {
             <Text style={styles.label}>{keepWords("이렇게 말해 보세요")}</Text>
             <View style={[styles.box, styles.now]}>
               {view === "open" && three && three !== "loading" ? (
-                <ThreeLineView three={three} bare />
+                <ThreeLineView three={three} bare chunk={line.chunk} text={line.text} />
               ) : (
-                <Text style={styles.lineText}>{line.text}</Text>
+                <Text style={styles.lineText}>
+                  <Chunked text={line.text} chunk={line.chunk} />
+                </Text>
               )}
               {view === "loading" && <Text style={styles.making}>{keepWords("세 줄을 만들고 있어요…")}</Text>}
               <View style={styles.links}>

@@ -182,6 +182,10 @@ class FakeClaude:
         self.hint_value = Hint(meaning_ko="오늘 무엇을 했는지 물어요.", starters=["I went to…", "Not much. I just…"],
                                full="I went to the park with my dog.")
 
+        self.chunk_calls: list[list[dict]] = []  # the items each chunks() was given
+        self.chunk_gate = None  # an asyncio.Event to hold chunks until set
+        self.chunk_answer = lambda items: [None] * len(items)  # items -> the chunks; a test may set one that raises
+
     def _maybe_fail(self):
         if self.fail_next:
             self.fail_next = False
@@ -368,3 +372,17 @@ class FakeWhisper:
         if self.auto_fail:
             raise WhisperError("fake")
         return (self.auto_text if self.auto_text is not None else self.text), self.auto_lang
+
+
+def _chunks_method():
+    async def chunks(self, items):
+        self.chunk_calls.append(items)
+        self._maybe_fail()
+        if self.chunk_gate is not None:
+            await self.chunk_gate.wait()
+        return self.chunk_answer(items)
+
+    return chunks
+
+
+FakeClaude.chunks = _chunks_method()

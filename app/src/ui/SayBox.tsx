@@ -5,6 +5,7 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { SayLine, ThreeLine } from "../api/types";
+import { Chunked } from "./Chunked";
 import { InRowButton } from "./InRowButton";
 import { keepWords } from "./keepWords";
 import { sayBoxLook } from "./sayBoxLook";
@@ -32,10 +33,10 @@ export function SayBox({ say, current, open, onToggle, three, notesOpen, onNotes
     <>
       <Text style={styles.label}>{keepWords("말해 볼 문장")}</Text>
       {look.notes === "open" && three && three !== "loading" ? (
-        <ThreeLineView three={three} bare />
+        <ThreeLineView three={three} bare chunk={say.chunk} text={say.text} />
       ) : (
         <Text style={current ? styles.nowText : styles.pastText}>
-          {say.text}
+          <Chunked text={say.text} chunk={say.chunk} />
           {look.starMark && <Text> </Text>}
           {look.starMark && <StarMark />}
         </Text>

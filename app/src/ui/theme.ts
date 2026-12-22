@@ -4,6 +4,8 @@ export const colors = {
   sub: "#5C6370",
   weak: "#8A8A8A",
   strong: "#FFE066",
+  // the key chunk of a sentence: only its background is painted (spec key-chunk 4)
+  chunk: "#FFE066",
   // stressed syllables of the Korean pronunciation line: bold dark orange text, no fill (2026-11-06 user). The English
   // line's are bold in its own black (2026-11-09 user, `syllableLook`).
   stress: "#D9480F",

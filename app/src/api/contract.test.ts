@@ -65,7 +65,11 @@ test("summary example has the keys the end screen reads", () => {
 
 test("past and saved examples have the keys the review screens read", () => {
   for (const i of past.items) expect(sorted(Object.keys(i))).toEqual(sorted(PAST_KEYS));
-  for (const i of saved.items) expect(sorted(Object.keys(i))).toEqual(sorted(SAVED_KEYS));
+  // `chunk` (key-chunk spec 3) is on a saved sentence only when it has one: a piece of its text
+  for (const i of saved.items as { text: string; chunk?: string }[]) {
+    expect(sorted(Object.keys(i).filter((k) => k !== "chunk"))).toEqual(sorted(SAVED_KEYS));
+    if (i.chunk !== undefined) expect(i.chunk.length > 0 && i.text.includes(i.chunk)).toBe(true);
+  }
 });
 
 test("home topics example has the keys the situation screen reads", () => {
@@ -99,7 +103,10 @@ test("talk events example types are known", () => {
   const replies = events.filter((e) => e.type === "reply") as unknown as { say?: Record<string, unknown> }[];
   const withSay = replies.find((e) => e.say);
   expect(withSay).toBeDefined();
-  expect(sorted(Object.keys(withSay!.say!))).toEqual(["idx", "parts", "text"]);
+  // it may also carry the key chunk, a piece of its own text
+  expect(sorted(Object.keys(withSay!.say!).filter((k) => k !== "chunk"))).toEqual(["idx", "parts", "text"]);
+  const chunk = withSay!.say!.chunk;
+  expect(typeof chunk === "string" && chunk.length > 0 && (withSay!.say!.text as string).includes(chunk)).toBe(true);
   for (const e of replies.filter((e) => !e.say)) expect(sorted(Object.keys(e))).toEqual(["idx", "kind", "parts", "type"]);
 });
 
@@ -108,7 +115,10 @@ test("talk end example has the keys the review screen reads", () => {
   expect(talkEnd.items.length).toBeGreaterThan(0);
   for (const i of talkEnd.items) {
     expect(sorted(Object.keys(i))).toEqual(sorted(TALK_ITEM_KEYS));
-    expect(sorted(Object.keys(i.line))).toEqual(sorted(LINE_KEYS));
+    // `chunk` (key-chunk spec 2) is on a fixed line only when it has one: a piece of its text
+    const line = i.line as typeof i.line & { chunk?: string };
+    expect(sorted(Object.keys(line).filter((k) => k !== "chunk"))).toEqual(sorted(LINE_KEYS));
+    if (line.chunk !== undefined) expect(line.chunk.length > 0 && line.text.includes(line.chunk)).toBe(true);
     expect(sorted(Object.keys(i.line.fix))).toEqual(sorted(FIX_KEYS));
   }
 });

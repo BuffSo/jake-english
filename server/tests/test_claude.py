@@ -1020,6 +1020,29 @@ def test_fix_prompt_names_who_gave_the_sentence_and_skips_turns_that_got_one():
     assert '"문장을 받은 차례": true' in rules and "문장을 받은 차례" in rules.split("도움 받은 차례:")[1]
 
 
+# --- key chunk (spec key-chunk-design 1) -----------------------------------------------------------------------
+
+async def test_chunks_asks_the_quick_model_once_and_checks():
+    fake = FakeAnthropic([json.dumps({"items": [{"i": 1, "chunk": "really like"},
+                                                 {"i": 0, "chunk": "whole sentence here"}]})])
+    got = await Claude(fake).chunks([{"sentence": "Whole sentence here.", "said": None},
+                                     {"sentence": "I really like drinking coffee.", "said": "I very like coffee."}])
+    assert got == [None, "really like"]
+    r = fake.requests[0]
+    assert len(fake.requests) == 1 and r["model"] == Claude(fake).quick["model"]
+    assert r["system"] == prompts.CHUNK_SYSTEM and r["output_config"]["format"]["schema"] == prompts.CHUNK_SCHEMA
+    sent = json.loads(r["messages"][0]["content"])["sentences"]
+    assert sent[1]["learner_said"] == "I very like coffee." and "learner_said" not in sent[0]
+    assert fake.options == [LIVE_OPTIONS]
+
+
+async def test_chunks_bad_json_gives_nones():
+    fake = FakeAnthropic(["not json"])
+    assert await Claude(fake).chunks([{"sentence": "A b c.", "said": None}, {"sentence": "D e f.", "said": None}]) == [None, None]
+    fake = FakeAnthropic([json.dumps({"items": "no"})])
+    assert await Claude(fake).chunks([{"sentence": "A b c.", "said": None}]) == [None]
+
+
 def test_recommend_prompt_names_the_problem_of_an_errand():
     from je_server import prompts
 

@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from je_server.chunks import check
 from je_server.models import Roleplay, ScriptLine
 
 CONTRACT = Path(__file__).resolve().parents[2] / "contract"
@@ -41,7 +42,9 @@ def test_past_example_has_the_engine_shape():
 def test_saved_example_has_the_engine_shape():
     raw = json.loads((CONTRACT / "saved.json").read_text(encoding="utf-8"))
     assert set(raw) == {"items"}
-    assert all(set(i) == {"key", "rp_id", "idx", "speaker", "text", "title_ko", "at"} for i in raw["items"])
+    # `chunk` comes only on a sentence that has a key chunk (key-chunk spec 3), a piece of its text
+    assert all(set(i) - {"chunk"} == {"key", "rp_id", "idx", "speaker", "text", "title_ko", "at"} for i in raw["items"])
+    assert any("chunk" in i for i in raw["items"]) and all(check(i["text"], i["chunk"]) == i["chunk"] for i in raw["items"] if "chunk" in i)
 
 
 def test_home_topics_example_has_the_engine_shape():
@@ -91,7 +94,10 @@ def test_talk_events_example_has_the_engine_types():
             extra = {"say"} if e["type"] == "reply" and "say" in e else set()
             assert set(e) == keys[e["type"]] | extra
     says = [e["say"] for e in events if e["type"] == "reply" and "say" in e]
-    assert says and all(set(s) == {"idx", "text", "parts"} and s["parts"] for s in says)
+    # a say may carry the key chunk (spec key-chunk 2): a piece of its own text
+    assert says and all(set(s) - {"chunk"} == {"idx", "text", "parts"} and s["parts"] for s in says)
+    assert any(s.get("chunk") for s in says)
+    assert all(check(s["text"], s["chunk"]) == s["chunk"] for s in says if "chunk" in s)
     assert all(set(p) == {"text", "audio"} for s in says for p in s["parts"])
     assert next(e for e in events if e["type"] == "heard")["korean"] is False
     # inside a free talk Ryan speaks English only: its errors say a fixed English line (spec free-talk-design 3)
@@ -108,6 +114,8 @@ def test_talk_end_example_has_the_engine_shape():
     for item in raw["items"]:
         assert set(item) == {"line", "rec"}
         assert ScriptLine.model_validate(item["line"]).model_dump(mode="json") == item["line"]
+        if "chunk" in item["line"]:  # a piece of the fixed sentence (key-chunk spec 3)
+            assert check(item["line"]["text"], item["line"]["chunk"]) == item["line"]["chunk"]
 
 
 def test_a_lines_given_is_in_its_json_only_when_set():
@@ -137,3 +145,25 @@ def test_a_lines_given_by_is_in_its_json_only_when_ryan():
     by_ryan = line.model_copy(update={"given_by": "ryan"})
     assert by_ryan.model_dump(mode="json")["given_by"] == "ryan"
     assert ScriptLine.model_validate_json(by_ryan.model_dump_json()) == by_ryan
+
+
+def test_a_lines_chunk_is_in_its_json_only_when_set():
+    # only a sentence to say and a corrected sentence have it (spec key-chunk-design 3), so the examples' lines stay without it
+    line = ScriptLine(idx=1, speaker="ryan", text="I'm thinking of going camping.", kind="say")
+    assert "chunk" not in line.model_dump(mode="json") and '"chunk"' not in line.model_dump_json()
+    painted = line.model_copy(update={"chunk": "I'm thinking of"})
+    assert painted.model_dump(mode="json")["chunk"] == "I'm thinking of"
+    assert ScriptLine.model_validate_json(painted.model_dump_json()) == painted
+
+
+def test_chunk_paint_cases_hold_on_the_server():
+    # the app reads the same file (app/src/ui/chunkText.test.ts): both paint the first exact place
+    cases = json.loads((CONTRACT / "chunk-paint.json").read_text(encoding="utf-8"))
+    assert cases
+    for c in cases:
+        piece = check(c["sentence"], c["chunk"])
+        assert piece == c["piece"], c
+        if piece is not None:
+            assert c["sentence"].find(piece) == c["at"], c
+        else:
+            assert c["at"] is None, c
