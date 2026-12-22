@@ -1,4 +1,4 @@
-from je_server.phrases import PHRASES
+from je_server.phrases import HOME_PHRASES, PHRASES
 
 
 def test_jake_is_the_one_who_recommends():
@@ -10,15 +10,15 @@ def test_jake_is_the_one_who_recommends():
 def test_greeting_does_not_name_the_learner():
     # 2026-11-05 the user: leave the name out (later it should be the signed-in person's name) and have Ryan
     # introduce himself instead
-    assert "제이크" not in PHRASES["greeting"] and "라이언입니다" in PHRASES["greeting"]
+    assert "Jake" not in HOME_PHRASES["greeting"] and "I'm Ryan" in HOME_PHRASES["greeting"]
 
 
 def test_asking_again_neither_greets_nor_assumes_a_finished_roleplay():
     # 2026-11-06 the user: Ryan greets once, when the app starts; coming back to the first screen he only asks
     # again. The app cannot tell why the learner came back (done, or left halfway), so no 「수고했어요」.
-    again = PHRASES["ask_again"]
-    assert "안녕" not in again and "라이언입니다" not in again and "수고" not in again
-    assert again != PHRASES["ask_mode"]
+    again = HOME_PHRASES["ask_again"]
+    assert "Hi" not in again and "Ryan" not in again and "job" not in again.lower()
+    assert again != HOME_PHRASES["ask_mode"]
 
 
 def test_topic_steps_have_ryans_lines():
@@ -29,10 +29,15 @@ def test_topic_steps_have_ryans_lines():
     assert PHRASES["ask_describe"] == "어떤 상황인지 말하거나 써 주세요."
 
 
-def test_first_screen_asks_what_to_practise():
-    # spec review-screens 1: 「복습하기」 is not a way of talking, so Ryan asks what to practise
-    assert PHRASES["ask_mode"] == "오늘은 무엇을 연습해 볼까요?"
-    assert PHRASES["ask_again"] == "이번에는 무엇을 연습해 볼까요?"
+def test_first_screen_lines_are_english():
+    # spec home-greeting-english: Ryan greets and asks in English, so each start is a bit of English to hear; what to
+    # practise, not how to talk (spec review-screens 1: 「복습하기」 is not a way of talking)
+    assert HOME_PHRASES == {
+        "greeting": "Hi, I'm Ryan. Good to see you again.",
+        "ask_mode": "What do you want to practice today?",
+        "ask_again": "What do you want to practice next?",
+    }
+    assert not set(HOME_PHRASES) & set(PHRASES)
 
 
 def test_ryan_says_daehwa_not_roleplay():

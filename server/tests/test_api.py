@@ -1,7 +1,7 @@
 import json
 
 from je_server.app import MAX_UPLOAD
-from je_server.phrases import PHRASES, TALK_OPENERS, TALK_PHRASES
+from je_server.phrases import HOME_PHRASES, PHRASES, TALK_OPENERS, TALK_PHRASES
 
 
 def test_unknown_roleplay_is_404(client):
@@ -36,6 +36,7 @@ def test_home_lists_fixed_lines(client):
     assert set(j["lines"]) == {"greeting", "ask_mode", "ask_again", "ask_situation", "ask_recommend", "ask_topic",
                                "ask_how", "ask_pick", "ask_describe"}
     assert all(len(v["audio"]) == 64 for v in j["lines"].values())
+    assert {n: j["lines"][n]["text"] for n in HOME_PHRASES} == HOME_PHRASES  # English (spec home-greeting-english)
     assert j["images"] == {
         "front": "/assets/ryan-front.png",
         "listening": "/assets/ryan-listening.png",

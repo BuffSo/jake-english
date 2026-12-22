@@ -417,8 +417,11 @@ async def test_play_again_does_not_take_sounds_made_with_an_old_reference(engine
 
 
 async def test_fixed_phrases_follow_the_reference(engine, fake_voice):
-    from je_server.phrases import PHRASES
+    from je_server.phrases import HOME_PHRASES, PHRASES
 
     fake_voice.refs = NEW_REFS
-    assert engine.said("greeting").audio == fake_voice.key("ryan", "korean", PHRASES["greeting"])
-    assert engine.said("greeting").audio != audio_key("ryan", "korean", PHRASES["greeting"])
+    assert engine.said("ask_topic").audio == fake_voice.key("ryan", "korean", PHRASES["ask_topic"])
+    assert engine.said("ask_topic").audio != audio_key("ryan", "korean", PHRASES["ask_topic"])
+    # the first screen's English lines too (spec home-greeting-english)
+    assert engine.said("greeting").audio == fake_voice.key("ryan", "english", HOME_PHRASES["greeting"])
+    assert engine.said("greeting").audio != audio_key("ryan", "english", HOME_PHRASES["greeting"])
