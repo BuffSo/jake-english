@@ -608,25 +608,28 @@ export function RoleplayScreen({ state, dispatch, sounds }: Props) {
   const practice = state.practice;
   const midway = practice?.from === "roleplay"; // one past line, back to the roleplay after it
   const fromSaved = practice?.from === "saved"; // saved sentences, maybe from several roleplays (spec review-practice 7)
+  const fromTalk = practice?.from === "talk"; // the lines of one past free talk (spec talk-history 9)
   const title = practice
-    ? fromSaved
-      ? "모아 둔 문장"
-      : midway
-        ? practice.kind === "mine"
-          ? "이 줄 다시"
-          : "따라 말하기"
-        : practice.kind === "mine"
-          ? "내 대사 다시 연습"
-          : "라이언 대사 따라 말하기"
+    ? fromTalk
+      ? "따라 말하기"
+      : fromSaved
+        ? "모아 둔 문장"
+        : midway
+          ? practice.kind === "mine"
+            ? "이 줄 다시"
+            : "따라 말하기"
+          : practice.kind === "mine"
+            ? "내 대사 다시 연습"
+            : "라이언 대사 따라 말하기"
     : rp.frame.title_ko;
   const count = practice
-    ? midway || (fromSaved && practice.order.length === 1)
+    ? midway || ((fromSaved || fromTalk) && practice.order.length === 1)
       ? null
       : `${practice.at + 1}/${practice.order.length}`
     : state.progress && state.progress.total > 0
       ? `내 대사 ${state.progress.no}/${state.progress.total}`
       : null;
-  const before = practice?.kind === "mine" && line && !fromSaved ? state.seen[line.idx - 1] : undefined;
+  const before = practice?.kind === "mine" && line && !fromSaved && !fromTalk ? state.seen[line.idx - 1] : undefined;
   // in saved practice the line before is hidden until asked (「앞 대화 보기」), whoever said it
   const savedBefore = fromSaved && line ? beforeOfSaved(rp, line) : undefined;
   const canCopy = fromSaved && canReplay(state.phase) && !playing && !copying;
@@ -641,7 +644,7 @@ export function RoleplayScreen({ state, dispatch, sounds }: Props) {
         </View>
         <Text style={common.sub}>
           {keepWords(
-            practice ? rp.frame.title_ko : `나: ${rp.frame.user_role_ko} · 라이언: ${rp.frame.ryan_role_ko} · ${rp.frame.place_ko}`,
+            fromTalk ? (rp.name ?? rp.frame.title_ko) : practice ? rp.frame.title_ko : `나: ${rp.frame.user_role_ko} · 라이언: ${rp.frame.ryan_role_ko} · ${rp.frame.place_ko}`,
           )}
         </Text>
         {fromSaved && replaysSituation(rp) && (

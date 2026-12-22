@@ -1,6 +1,6 @@
 import type { Roleplay, SavedItem, ScriptLine, TalkRow } from "../api/types";
 import talk from "../../../contract/talk.json";
-import { deleteNotice, historyBubbles, historyFixes, nameToSave, orderFrom, practiceOrder, rowTitle, rowWhen, savedOnTalk } from "./talkHistory";
+import { deleteNotice, freshRow, historyBubbles, historyFixes, nameToSave, orderFrom, practiceOrder, rowTitle, rowWhen, savedOnTalk } from "./talkHistory";
 
 const rp = talk as unknown as Roleplay;
 const line = (idx: number, over: Partial<ScriptLine>): ScriptLine => ({
@@ -57,7 +57,7 @@ test("the corrected sentences, in line order, without dropped ones", () => {
 
 // spec talk-history 9
 test("practiceOrder goes Ryan, his sentence to say, then the fixes", () => {
-  const talk = withLines([
+  const opened = withLines([
     line(0, { kind: "reply" }),
     line(1, { speaker: "user", kind: "turn" }),
     line(2, { kind: "reply" }),
@@ -66,11 +66,11 @@ test("practiceOrder goes Ryan, his sentence to say, then the fixes", () => {
     line(5, { speaker: "user", kind: "fix" }),
     line(6, { speaker: "user", kind: "fix" }),
   ]);
-  expect(practiceOrder(historyBubbles(talk), historyFixes(talk))).toEqual([0, 2, 3, 5, 6]);
+  expect(practiceOrder(historyBubbles(opened), historyFixes(opened))).toEqual([0, 2, 3, 5, 6]);
 });
 
 test("practiceOrder leaves out what the talk does not show", () => {
-  const talk = withLines([
+  const opened = withLines([
     line(0, { kind: "reply" }),
     line(1, { speaker: "user", kind: "turn", dropped: true }),
     line(2, { kind: "reply", dropped: true }),
@@ -80,7 +80,7 @@ test("practiceOrder leaves out what the talk does not show", () => {
     line(6, { kind: "reply" }),
     line(7, { speaker: "user", kind: "fix", dropped: true }),
   ]);
-  expect(practiceOrder(historyBubbles(talk), historyFixes(talk))).toEqual([0, 6]);
+  expect(practiceOrder(historyBubbles(opened), historyFixes(opened))).toEqual([0, 6]);
 });
 
 test("orderFrom starts at the line tapped", () => {
@@ -124,6 +124,12 @@ test("the saved count of the delete notice is what the phone has now", () => {
   expect(savedOnTalk(row, [item("00000000000a", 3), item("00000000000b", 1)])).toBe(1);
   expect(savedOnTalk({ ...row, saved: 2 }, [])).toBe(0); // both taken out since the list came
   expect(savedOnTalk({ ...row, saved: 2 }, null)).toBe(2); // no saved list on the phone yet: the list's value
+});
+
+// the counts of the delete question move while the talk is practised, so the row is asked for again (spec talk-history 6, 9)
+test("freshRow takes the Mac's row of now, else the list's", () => {
+  expect(freshRow(row, { ...row, title: "새 이름", recordings: 11, saved: 3 })).toEqual({ ...row, title: "새 이름", recordings: 11, saved: 3 });
+  expect(freshRow(row, null)).toBe(row);
 });
 
 test("delete notice", () => {

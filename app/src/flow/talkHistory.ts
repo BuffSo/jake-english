@@ -49,6 +49,12 @@ export function orderFrom(order: number[], idx: number): number[] {
   return at < 0 ? [] : order.slice(at);
 }
 
+// The row asked for when the talk is opened, else the list's: the list's came before a practice added recordings or a
+// ☆ was made, and the delete question counts both (spec talk-history 6, 9).
+export function freshRow(row: TalkRow, got: TalkRow | null): TalkRow {
+  return got ?? row;
+}
+
 // what I first said stands in for a talk that has no name yet (spec 2)
 export function rowTitle(row: TalkRow): string {
   return row.title ?? `“${row.first}”`;

@@ -55,9 +55,11 @@ type Options = {
   mayAutoKo: (auto: boolean) => boolean;
   // false once the screen is left: what arrives late is dropped
   mounted: { current: boolean };
+  // follow along from a line (spec talk-history 9): only the opened past talk passes it, the live talk has no 🎤
+  practise?: (idx: number) => void;
 };
 
-export function useTalkBubbles({ rp, sounds, bubbles, mayListen, mayAutoKo, mounted }: Options) {
+export function useTalkBubbles({ rp, sounds, bubbles, mayListen, mayAutoKo, mounted, practise }: Options) {
   const playingTag = usePlayingTag(sounds);
   const listenOk = mayListen();
   // past bubbles show only what was said; one opens its buttons on a tap, by line (spec 2, review-practice 8)
@@ -203,6 +205,7 @@ export function useTalkBubbles({ rp, sounds, bubbles, mayListen, mayAutoKo, moun
               </Pressable>
             )}
             <KoButton view={koViewAt(b.idx)} onPress={() => toggleKo(b.idx)} />
+            {practise && <InRowButton label="🎤 따라 말하기" onPress={() => practise(b.idx)} textStyle={styles.link} />}
           </View>
         )}
       </>
@@ -235,6 +238,7 @@ export function useTalkBubbles({ rp, sounds, bubbles, mayListen, mayAutoKo, moun
         playing={playingTag === sayTag(say.idx)}
         listenOk={listenOk}
         onListen={() => playSay(say)}
+        onPractise={practise && (() => practise(say.idx))}
         star={{
           saved: saved.has(say.text),
           busy: saved.pending(say.text),
