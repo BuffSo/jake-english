@@ -8,6 +8,7 @@ import pytest
 from fakes import noted, talk_example
 from je_server.engine import Engine, NotFound
 from je_server.models import Attempt, Fix, Hint, Said, Saved, ScriptLine
+from je_server.phrases import SOHEE_PHRASES
 from je_server.review import sentence_key
 from je_server.talk_history import (NAME_INPUT_MAX, BadName, TalkHistory, archive_of, clean_name, listed, mine,
                                     name_input, row, saved_on, sound_keys, typed_name)
@@ -607,6 +608,55 @@ async def test_a_talk_still_making_sounds_is_not_deleted(engine, talks, where):
     await done
     tasks[(talk.id, 4)] = done  # a done task kept under its key (`Engine.tasks` keeps them)
     assert (await h.delete(talk.id))["recordings"] == 0
+
+
+def a_talk_with_ko_and_hint(engine):
+    talk = a_talk(line(0, "ryan", "reply", "How was your weekend?", ko="주말 어땠어요?",
+                       hint=Hint(meaning_ko="주말이 어땠는지 물어요.", starters=["It was …"], full="It was fine.")),
+                  line(1, "user", "turn", "I went hiking."), id="00000000000a", created="2026-12-20T10:00:00")
+    engine.store.save(talk)
+    return talk
+
+
+def sound_asked(engine, talks, rp_id, asked):
+    """The three sounds made inside the request, while the learner waits: 「통역」 🔊, the hint's and an opener's."""
+    return {"ko_audio": lambda: engine.ko_audio(rp_id, 0), "hint_audio": lambda: talks.hint_audio(rp_id, 0),
+            "hint_sound": lambda: talks.hint_sound(rp_id, 0, 0)}[asked]()
+
+
+@pytest.mark.parametrize("asked", ["ko_audio", "hint_audio", "hint_sound"])
+async def test_a_talk_making_a_sound_in_a_request_is_not_deleted(engine, talks, fake_voice, asked):
+    """The sound is written once `voice.say` is done: deleted meanwhile, nothing would point at it (PR #97 review)."""
+    from je_server.talk import TalkBusy
+
+    talk = a_talk_with_ko_and_hint(engine)
+    other = keep(engine, "00000000000b", "2026-12-21T10:00:00")
+    h = TalkHistory(engine, talks)
+    fake_voice.say_gate = asyncio.Event()
+    sound = asyncio.create_task(sound_asked(engine, talks, talk.id, asked))
+    while not fake_voice.calls:
+        await asyncio.sleep(0)
+    with pytest.raises(TalkBusy):
+        await h.delete(talk.id)
+    assert engine.store.load(talk.id) == talk
+    assert (await h.delete(other.id))["recordings"] == 0  # another talk's sound does not hold this one
+    fake_voice.say_gate.set()
+    key = await sound
+    assert fake_voice.path(key).is_file()
+    await h.delete(talk.id)
+    assert not fake_voice.path(key).is_file()  # the sound went with the talk
+
+
+@pytest.mark.parametrize("asked", ["ko_audio", "hint_audio", "hint_sound"])
+async def test_a_sound_that_failed_does_not_hold_the_talk(engine, talks, fake_voice, asked):
+    from je_server.tts import VoiceError
+
+    talk = a_talk_with_ko_and_hint(engine)
+    fake_voice.fail_text = {"ko_audio": "주말 어땠어요?", "hint_sound": "It was …"}.get(
+        asked, f"주말이 어땠는지 물어요. {SOHEE_PHRASES['hint_start']}")
+    with pytest.raises(VoiceError):
+        await sound_asked(engine, talks, talk.id, asked)
+    assert (await TalkHistory(engine, talks).delete(talk.id))["recordings"] == 0
 
 
 async def test_delete_waits_for_a_change_being_saved(engine, talks):

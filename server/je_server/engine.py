@@ -8,7 +8,7 @@ import os
 import re
 import threading
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
@@ -71,6 +71,21 @@ class Engine:
         # `/home` runs in a worker thread: two at once must not both take the day's tip
         self.tip_lock = threading.Lock()
         self.plays: dict[str, asyncio.Task] = {}  # play copies being made, one per recording
+        # sounds of a talk's lines made inside a request (「통역」 🔊, a hint's), how many now per talk: deleting the
+        # talk waits for them, like the background work (spec talk-history 6)
+        self.saying: dict[str, int] = {}
+
+    @contextlib.contextmanager
+    def making_sound(self, rp_id: str) -> Iterator[None]:
+        """Counts a sound of the talk made inside a request in `saying` until it is kept or failed. Entered before
+        the first await, so a delete that comes in between finds it."""
+        self.saying[rp_id] = self.saying.get(rp_id, 0) + 1
+        try:
+            yield
+        finally:
+            left = self.saying.pop(rp_id) - 1
+            if left:
+                self.saying[rp_id] = left
 
     # --- fixed phrases ------------------------------------------------------------------------
 
@@ -464,8 +479,9 @@ class Engine:
             raise NotFound(f"{rp_id}/{idx}/ko")
         if line.ko_audio is not None and self.voice.path(line.ko_audio).is_file():
             return line.ko_audio
-        key = await self.voice.say(line.ko, "sohee", "korean", urgent=True, check=True)
-        await self.update_line(rp_id, idx, line.text, ko_audio=key)
+        with self.making_sound(rp_id):
+            key = await self.voice.say(line.ko, "sohee", "korean", urgent=True, check=True)
+            await self.update_line(rp_id, idx, line.text, ko_audio=key)
         return key
 
     # --- situation input ----------------------------------------------------------------------

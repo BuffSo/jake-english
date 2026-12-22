@@ -312,6 +312,7 @@ class FakeVoice:
         # the worker's reference fingerprints by its voice name and language (`tts.Voice.refs`); none by default
         self.refs: dict[str, dict[str, str]] = {}
         self.demoted: list[str] = []  # keys passed to `demote` (`tts.Voice.demote`)
+        self.say_gate = None  # an asyncio.Event to hold say until set
 
     def demote(self, keys):
         self.demoted.extend(keys)
@@ -337,6 +338,8 @@ class FakeVoice:
         self.ranks.append(rank)
         if check:
             self.checked.append(text)
+        if self.say_gate is not None:
+            await self.say_gate.wait()
         if text == self.fail_text:
             raise VoiceError("fake")
         key = self.key(voice, lang, text)

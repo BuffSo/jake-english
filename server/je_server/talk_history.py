@@ -182,8 +182,9 @@ class TalkHistory:
     async def delete(self, rp_id: str) -> dict:
         """Deletes a free talk for good (spec 6, ADR-0017) and returns how many recordings went and how many saved
         sentences were moved to its kept record. NotFound: no such free talk, or the sentences kept from a deleted one.
-        TalkBusy: a turn is running, the talk is being ended, or a sound or notes of its lines are still being made
-        (spec 8: that sound would be written after the cleanup, with nothing pointing at it). Done under the talk's
+        TalkBusy: a turn is running, the talk is being ended, or a sound or notes of its lines are still being made,
+        in the background or inside a request (`Engine.saying`; spec 8: that sound would be written after the
+        cleanup, with nothing pointing at it). Done under the talk's
         lock, so a rename or a name of Ryan's coming later cannot save it again (they load it first and find it gone),
         and with nothing awaited between the checks and the last file: a turn or a sound cannot start in between."""
         from .engine import NotFound  # imported here, like `_keep` in `_name_task`
@@ -196,7 +197,7 @@ class TalkHistory:
         async with engine.lock(rp_id), engine.saved_lock:
             rp = engine.load(rp_id)  # deleted meanwhile: NotFound
             if (rp_id in talks.turning or rp_id in talks.running or talks._ending(rp_id) is not None
-                    or any(_working(rp_id, tasks) for tasks in self._background())):
+                    or rp_id in engine.saying or any(_working(rp_id, tasks) for tasks in self._background())):
                 raise TalkBusy(rp_id)
             moved = self._keep_saved(rp)  # first: a failure here leaves the talk as it was (spec 6 「차례」 1)
             recordings, keys = store.rec_count(rp_id), self._sounds(rp)
