@@ -1,6 +1,8 @@
+import { ApiError } from "../api/client";
 import type { Roleplay, SavedItem, ScriptLine, TalkRow } from "../api/types";
 import talk from "../../../contract/talk.json";
-import { deleteNotice, freshRow, historyBubbles, historyFixes, nameToSave, orderFrom, practiceOrder, rowTitle, rowWhen, savedOnTalk, withName } from "./talkHistory";
+import { OFFLINE } from "./state";
+import { deleteFailure, deleteNotice, freshRow, historyBubbles, historyFixes, nameToSave, orderFrom, practiceOrder, rowTitle, rowWhen, savedOnTalk, withName } from "./talkHistory";
 
 const rp = talk as unknown as Roleplay;
 const line = (idx: number, over: Partial<ScriptLine>): ScriptLine => ({
@@ -143,4 +145,10 @@ test("delete notice", () => {
   expect(deleteNotice({ recordings: 3, saved: 2 })).toBe(
     "맥에 남은 이 대화와 내 녹음 3개가 지워져요. 되돌릴 수 없어요.\n이 대화에서 모아 둔 문장 2개는 남아요.",
   );
+});
+
+test("deleteFailure", () => {
+  expect(deleteFailure(new ApiError("not_found", undefined, 404))).toBe("gone");
+  expect(deleteFailure(new ApiError("unknown", undefined, 409))).toBe("맥이 아직 이 대화를 정리하고 있어요. 잠시 뒤에 다시 지워 주세요.");
+  expect(deleteFailure(new ApiError("offline"))).toBe(OFFLINE);
 });

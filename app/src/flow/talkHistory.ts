@@ -1,7 +1,9 @@
 // Past free talks (spec docs/superpowers/specs/2026-12-22-talk-history-design.md): a list row's text, the delete
 // question, and a kept record turned back into the talk screen's bubbles.
+import { ApiError } from "../api/client";
 import type { Roleplay, SavedItem, ScriptLine, TalkRow, TryRef } from "../api/types";
 import { dayKo } from "./review";
+import { messageFor } from "./state";
 import type { TalkBubble } from "./talk";
 
 export const NAME_MAX = 30; // the Mac's `NAME_MAX` (spec 4); contract/talk-name.json keeps the two in step
@@ -91,4 +93,13 @@ export function savedOnTalk(row: Pick<TalkRow, "id" | "saved">, items: SavedItem
 export function deleteNotice(row: Pick<TalkRow, "recordings" | "saved">): string {
   const gone = `맥에 남은 이 대화와 내 녹음 ${row.recordings}개가 지워져요. 되돌릴 수 없어요.`;
   return row.saved > 0 ? `${gone}\n이 대화에서 모아 둔 문장 ${row.saved}개는 남아요.` : gone;
+}
+
+// Why a delete did not happen (spec talk-history 6): "gone" when the Mac has no such talk any more (deleted already,
+// so back to the list); its 409 while the talk still runs or is practised says to try again shortly; else the usual words.
+export function deleteFailure(e: unknown): "gone" | string {
+  if (!(e instanceof ApiError)) return messageFor("unknown");
+  if (e.status === 404 || e.code === "not_found") return "gone";
+  if (e.status === 409) return "맥이 아직 이 대화를 정리하고 있어요. 잠시 뒤에 다시 지워 주세요.";
+  return messageFor(e.code, e.say);
 }

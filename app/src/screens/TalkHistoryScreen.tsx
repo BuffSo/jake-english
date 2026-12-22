@@ -11,10 +11,11 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { api } from "../api";
 import type { Roleplay, ScriptLine, TalkRow } from "../api/types";
 import type { SoundQueue } from "../audio/player";
-import { createGate } from "../flow/gate";
+import { createGate, createGates } from "../flow/gate";
 import type { Action } from "../flow/state";
 import type { TalkBubble } from "../flow/talk";
 import {
+  deleteFailure,
   deleteNotice,
   freshRow,
   historyBubbles,
@@ -165,15 +166,46 @@ export function TalkHistoryScreen({ row, sounds, dispatch }: Props) {
               sounds.clear();
               dispatch({ type: "talkDeleted" });
             } catch (e) {
-              // the talk stays as it was, the error above it (also the Mac's 409 while the talk still runs)
-              if (mounted.current) {
-                setDeleteError(messageOf(e));
-                setDeleting(false);
+              if (!mounted.current) return;
+              const failure = deleteFailure(e);
+              // deleted already: the same as done
+              if (failure === "gone") {
+                sounds.clear();
+                dispatch({ type: "talkDeleted" });
+                return;
               }
+              // the talk stays as it was, the error above it
+              setDeleteError(failure);
+              setDeleting(false);
             }
           }),
       },
     ]);
+  }
+
+  // 「듣기」 of a fix whose sound the Mac could not make (spec 6): asked again on the tap (the Mac's own voice, no
+  // cost), played, and kept in the record so the next tap plays at once
+  const [soundErrors, setSoundErrors] = useState<Record<number, string | null>>({});
+  const soundGates = useRef(createGates<number>()).current;
+  function listenFix(line: ScriptLine) {
+    const tag = fixTag(line.idx);
+    const play = (audio: string) => playFromBubble([api.audioSource(audio)], tag);
+    if (line.audio) return play(line.audio);
+    if (!rp) return;
+    const id = rp.id;
+    void soundGates.run(line.idx, async () => {
+      setSoundErrors((e) => ({ ...e, [line.idx]: null }));
+      try {
+        const { audio } = await api.getLine(id, line.idx);
+        if (!mounted.current) return;
+        // the Mac answers with the line without its sound when the voice failed, not with an error
+        if (!audio) throw new Error("no sound");
+        setRp((r) => r && { ...r, lines: r.lines.map((l) => (l.idx === line.idx ? { ...l, audio } : l)) });
+        play(audio);
+      } catch (e) {
+        if (mounted.current) setSoundErrors((errors) => ({ ...errors, [line.idx]: messageOf(e) }));
+      }
+    });
   }
 
   // 「라이언이 고쳐 준 문장」 (spec 5): what I said struck through, the fix with its chunk painted, 🔊 and ☆; no Korean
@@ -187,15 +219,13 @@ export function TalkHistoryScreen({ row, sounds, dispatch }: Props) {
           <Chunked text={line.text} chunk={line.chunk} />
         </Text>
         <View style={bubbleStyles.links}>
-          {line.audio && (
-            <InRowButton
-              label="듣기"
-              playing={playingTag === tag}
-              onPress={() => line.audio && playFromBubble([api.audioSource(line.audio)], tag)}
-              dim={!listenOk}
-              textStyle={bubbleStyles.link}
-            />
-          )}
+          <InRowButton
+            label="듣기"
+            playing={playingTag === tag}
+            onPress={() => listenFix(line)}
+            dim={!listenOk}
+            textStyle={bubbleStyles.link}
+          />
           <StarButton
             saved={saved.has(line.text)}
             busy={saved.pending(line.text)}
@@ -203,6 +233,7 @@ export function TalkHistoryScreen({ row, sounds, dispatch }: Props) {
           />
           <InRowButton label="🎤" onPress={() => practiseFrom(line.idx)} textStyle={bubbleStyles.link} />
         </View>
+        {soundErrors[line.idx] && <ErrorText text={soundErrors[line.idx]!} />}
       </View>
     );
   }
@@ -233,7 +264,7 @@ export function TalkHistoryScreen({ row, sounds, dispatch }: Props) {
             />
             {renameError && <ErrorText text={renameError} />}
             <View style={styles.pair}>
-              <Button label="취소" kind="secondary" small onPress={() => setEditing(false)} />
+              <Button label="취소" kind="secondary" small onPress={() => setEditing(false)} disabled={renaming} />
               <Button label="저장" small onPress={save} disabled={toSave === null || renaming} />
             </View>
           </>
