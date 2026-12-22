@@ -1,5 +1,5 @@
 import roleplayJson from "../../../contract/roleplay.json";
-import type { Resume, Roleplay, ScriptLine } from "../api/types";
+import type { Resume, Roleplay, ScriptLine, TalkRow } from "../api/types";
 import { resumeHistory, resumeSeen } from "./resume";
 import { canReplay, canSkip, initial, leaveAction, leavesScreen, mayListen, messageIsError, MIC_FAILED, modelKey, movesPlace, NO_SPEECH, notifiesSkip, practiceFor, reduce, showMicHint, type State } from "./state";
 
@@ -1082,4 +1082,32 @@ describe("the place on the Mac", () => {
     expect(movesPlace(at("ready"))).toBe(true);
     for (const mode of ["retry", "practice", "shadow"] as const) expect(movesPlace(at("ready", { mode }))).toBe(false);
   });
+});
+
+// --- 「지난 대화」 tab and a talk opened from it (spec talk-history) ----------------------------------------------
+
+const row: TalkRow = { id: "0123456789ab", title: "주말 이야기", first: "I had a picnic.", created: "2026-12-22T12:59:00+09:00", turns: 10, recordings: 8, saved: 1 };
+
+test("the talks tab sits beside the other two", () => {
+  const s = reduce({ ...initial, screen: "past" }, { type: "openTalks" });
+  expect(s.screen).toBe("talks");
+  expect(reduce(s, { type: "openSaved" }).screen).toBe("saved");
+  expect(reduce(s, { type: "openPast" }).screen).toBe("past");
+  expect(reduce({ ...initial, screen: "saved" }, { type: "openTalks" }).screen).toBe("talks");
+  expect(reduce({ ...initial, screen: "home" }, { type: "openTalks" }).screen).toBe("home");
+});
+
+test("a talk opened from the list goes back to the list", () => {
+  const v = reduce({ ...initial, screen: "talks" }, { type: "openTalkRun", row });
+  expect(v).toMatchObject({ screen: "talkView", talk: row });
+  expect(reduce(v, { type: "back" })).toMatchObject({ screen: "talks", talk: null });
+  expect(reduce(v, { type: "talkDeleted" })).toMatchObject({ screen: "talks", talk: null });
+  expect(reduce({ ...initial, screen: "talks" }, { type: "back" }).screen).toBe("home");
+});
+
+test("a talk is opened only from the list, and only an opened talk is deleted", () => {
+  const past: State = { ...initial, screen: "past" };
+  expect(reduce(past, { type: "openTalkRun", row })).toBe(past);
+  const list: State = { ...initial, screen: "talks" };
+  expect(reduce(list, { type: "talkDeleted" })).toBe(list);
 });

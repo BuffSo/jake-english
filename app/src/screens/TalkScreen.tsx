@@ -16,27 +16,20 @@
 // turn and smaller once past. Its 🔊 is his English model, its three lines come as his line's do, its ☆ is the saved
 // store's toggle as on the fixes screen; 「다시 듣기」 on his bubble plays his reply then the sentence (`replaySounds`).
 //
-// Subtitles (spec talk-subtitle-remember): a new Ryan bubble opens or hides its words as 「자막 보기」 / 「자막 접기」 was
-// last chosen, hidden until one is made (`ui/subtitlePref.ts`, a file on the phone). The state goes in before the
-// bubble is drawn (`withNewBubbles`); a tap flips that bubble and remembers it, the others stay (`tapSub`). While Ryan
-// speaks the words stay hidden either way, so I listen first (free-talk-design 9).
-//
-// The bubbles are the roleplay's, copies of `RoleplayScreen`'s parts: its `styles` (bubble,
-// ryan, user, feedback, ryanOpen, userOpen, ryanText, plainText, links, link, hint, micHint, count and the frame) and
-// the bubble handlers `playFromBubble`, `toggleThree` (here `toggleNotes`), `toggleKo`, `toggleBubble`, `ryanBubble` and
-// `myBubble`. They move into one place with the recording wiring (docs/todo 20261108_44_todo_roleplay_use_usemic.md).
-import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentRef } from "react";
+// Ryan's bubbles, the say box and mine, with their subtitles, reading notes and 「통역」, are drawn by `useTalkBubbles`
+// (`talkBubbles.tsx`), shared with a past talk opened again (spec talk-history 5); Sohee's chance, 「↻ 다시 말하기」, the
+// mic and Ryan's `help` line stay here. The frame and the controls are copies of `RoleplayScreen`'s (feedback, hint,
+// micHint, count); they move into one place with the recording wiring (docs/todo
+// 20261108_44_todo_roleplay_use_usemic.md).
+import { Fragment, useEffect, useReducer, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { api } from "../api";
-import type { Home, SayLine, TalkEvent, ThreeLine, TryRef } from "../api/types";
+import type { Home, TalkEvent, ThreeLine } from "../api/types";
 import type { SoundQueue } from "../audio/player";
 import { tapPlay } from "../audio/tapPlay";
 import { useMic } from "../audio/useMic";
-import { usePlayingTag } from "../audio/usePlayingTag";
 import { createGate, createGates, tapHold, tapThenHold } from "../flow/gate";
-import { koOpensOnTap, koView } from "../flow/interpret";
-import { tapRow } from "../flow/review";
 import {
   canAskFull,
   canAskHint,
@@ -48,7 +41,6 @@ import {
   type Chances,
   type SoheeChance,
 } from "../flow/soheeChance";
-import { tapSub, withNewBubbles } from "../flow/subtitles";
 import {
   canEnd,
   canSpeak,
@@ -60,7 +52,6 @@ import {
   mayListenTalk,
   micHint,
   redoTarget,
-  replaySounds,
   ryanSpeaking,
   talkInitial,
   talkMessageIsError,
@@ -73,22 +64,15 @@ import {
 import { createDropper } from "../flow/talkDrop";
 import { BackButton, useBackKey } from "../ui/BackButton";
 import { Button } from "../ui/Button";
-import { InRowButton } from "../ui/InRowButton";
-import { KoButton, KoLine } from "../ui/Interpret";
 import { keepWords } from "../ui/keepWords";
 import { Named } from "../ui/Named";
 import { PlayLabel } from "../ui/PlayIcon";
-import { SayBox } from "../ui/SayBox";
 import { SoheeChanceButton } from "../ui/SoheeChanceButton";
 import { SoheeHint } from "../ui/SoheeHint";
-import { SpeakingBars } from "../ui/SpeakingBars";
-import { subtitlePref } from "../ui/subtitlePref";
 import { SoonEnds, StopButton } from "../ui/StopButton";
-import { ThreeLineView } from "../ui/ThreeLine";
-import { koTag, useInterpret } from "../ui/useInterpret";
-import { useSaved } from "../ui/useSaved";
 import { colors, top } from "../ui/theme";
 import { ErrorText, messageOf, styles as common, Waiting } from "./common";
+import { bubbleTag, HiddenWords, useTalkBubbles } from "./talkBubbles";
 import { TalkFixScreen } from "./TalkFixScreen";
 
 // sohee: her face and whisper face from /home (`images.sohee`); absent on an older server, then her words alone
@@ -98,11 +82,6 @@ type Of<K extends TalkBubble["kind"]> = Extract<TalkBubble, { kind: K }>;
 // Ryan's sounds in the talk: the keys whose sound has started are the sentences I heard (spec 2)
 const TALK = "talk:";
 const talkTag = (key: string) => TALK + key;
-// a 🔊 asked for from a bubble (spec play-button-feedback 2): Ryan's line again, his fixed `help` line, my recording
-const bubbleTag = (idx: number) => `bubble:${idx}`;
-const recTag = (r: TryRef) => `rec:${r.rp_id}:${r.idx}:${r.n}`;
-// the 🔊 of the 「말해 볼 문장」 box (spec talk-say-it 3), by the say line's idx
-const sayTag = (idx: number) => `say:${idx}`;
 
 export function TalkScreen({ sounds, sohee, onHome }: Props) {
   const [s, dispatch] = useReducer(talkReduce, talkInitial);
@@ -122,37 +101,16 @@ export function TalkScreen({ sounds, sohee, onHome }: Props) {
   const openGate = useRef(createGate()).current;
   const endGate = useRef(createGate()).current;
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const playingTag = usePlayingTag(sounds);
-  const listenOk = mayListenTalk(s);
-  // past bubbles show only what was said; one opens its buttons on a tap, by line (spec 2, review-practice 8)
-  const [openRow, setOpenRow] = useState<string | null>(null);
-  const [threes, setThrees] = useState<Record<number, ThreeLine | "loading">>({});
-  // which Ryan bubbles show their English words: a new bubble as last chosen (hidden at first), then per bubble. The
-  // ref is set with the state, so the second tap of a double tap reads the first one's result (as `koOpenNow`).
-  const [subOpen, setSubOpen] = useState<Record<number, boolean>>({});
-  const subOpenNow = useRef(subOpen);
-  function setSub(next: Record<number, boolean>) {
-    subOpenNow.current = next;
-    setSubOpen(next);
-  }
-  // a Ryan bubble takes the remembered choice before it is drawn, so it never shows the other state first
-  useLayoutEffect(() => {
-    const next = withNewBubbles(subOpenNow.current, s.bubbles, subtitlePref.on());
-    if (next !== subOpenNow.current) setSub(next);
-  }, [s.bubbles]);
-  const [notesOpen, setNotesOpen] = useState<Record<number, boolean>>({});
-  // one request for a line's three lines at a time: the second tap of a double tap reads the state from before the
-  // first one's redraw (as Sohee's full sentence, `hintNotesGates`)
-  const notesGates = useRef(createGates<number>()).current;
-  const saved = useSaved();
-  // which Ryan lines show Sohee's line; the ref is set at the tap, before the render, since a sound already made plays
-  // at once (as on the roleplay screen)
-  const [koOpen, setKoOpen] = useState<Record<number, boolean>>({});
-  const koOpenNow = useRef(koOpen);
-  // Sohee plays by herself only on my turn with nothing playing; a tap on her line only on my turn (`mayListenTalk`)
-  const interp = useInterpret(rp?.id ?? "", sounds, (auto) =>
-    mounted.current && mayListenTalk(now.current) && (!auto || !sounds.isPlaying()),
-  );
+  // the bubbles' 🔊 and Sohee's line play only on my turn, Sohee by herself only with nothing playing (`mayListenTalk`)
+  const bubbles = useTalkBubbles({
+    rp,
+    sounds,
+    bubbles: s.bubbles,
+    mayListen: () => mounted.current && mayListenTalk(now.current),
+    mayAutoKo: (auto) => mounted.current && mayListenTalk(now.current) && (!auto || !sounds.isPlaying()),
+    mounted,
+  });
+  const { ryanBubble, sayBox, playFromBubble, listenOk, playingTag, styles: bubbleStyles } = bubbles;
   // 「소희 찬스」 (spec free-talk-design 9): the requests and when her voice plays are in `flow/soheeChance.ts`
   const [chances, setChances] = useState<Chances>({});
   // the chances now, set with the state: a tap on 「↻ 다시 말하기」 before the redraw sees a hint just asked for
@@ -374,69 +332,8 @@ export function TalkScreen({ sounds, sohee, onHome }: Props) {
   const goBack = () => void leave();
   useBackKey(goBack);
 
-  // A 🔊 on a bubble: stops what plays and plays it, or stops it while it plays (spec play-button-feedback 3); only on
-  // my turn, so never over Ryan or into a recording (`mayListenTalk`)
-  function playFromBubble(srcs: ReturnType<typeof api.audioSource>[], tag: string) {
-    if (!mounted.current || !mayListenTalk(now.current) || srcs.length === 0) return;
-    tapPlay(sounds, tag, () => {
-      sounds.clear();
-      for (const src of srcs) sounds.enqueue(src, tag);
-    });
-  }
-  // 「🔊 듣기」 plays a cut-off answer whole too (spec 2), and then the sentence he gave to say (spec talk-say-it 2)
-  const playLine = (b: Of<"ryan">) => playFromBubble(replaySounds(b).map((k) => api.audioSource(k)), bubbleTag(b.idx));
-  const playSay = (say: SayLine) => playFromBubble(say.parts.map((p) => api.audioSource(p.audio)), sayTag(say.idx));
+  // Ryan's fixed `help` line again, as a bubble's 🔊
   const playHelp = (b: Of<"help">) => b.audio && playFromBubble([api.audioSource(b.audio)], bubbleTag(b.idx));
-  const playRec = (r: TryRef) => playFromBubble([api.recordingSource(r.rp_id, r.idx, r.n)], recTag(r));
-
-  // 「읽는 법 보기」 of Ryan's line and of the sentence he gave to say (its own line, spec talk-say-it 2): made on the
-  // Mac only when asked; a failure folds it again and the next tap asks again
-  async function toggleNotes(idx: number) {
-    if (notesOpen[idx]) return setNotesOpen((o) => ({ ...o, [idx]: false }));
-    setNotesOpen((o) => ({ ...o, [idx]: true }));
-    if (threes[idx] || !rp) return;
-    const id = rp.id;
-    await notesGates.run(idx, async () => {
-      setThrees((t) => ({ ...t, [idx]: "loading" }));
-      try {
-        const three = await api.getThree(id, idx);
-        setThrees((t) => ({ ...t, [idx]: three }));
-      } catch {
-        setThrees(({ [idx]: _, ...rest }) => rest);
-        setNotesOpen((o) => ({ ...o, [idx]: false }));
-      }
-    });
-  }
-
-  const koViewAt = (idx: number) => koView(interp.entry(idx), koOpen[idx] === true);
-  function setKo(next: Record<number, boolean>) {
-    koOpenNow.current = next;
-    setKoOpen(next);
-  }
-  // 「통역」: made on the Mac only when asked (spec 2); her voice plays only if the line is still open when it comes
-  function toggleKo(idx: number) {
-    const open = koOpensOnTap(koViewAt(idx));
-    setKo({ ...koOpenNow.current, [idx]: open });
-    if (open) interp.open(idx, undefined, () => mounted.current && koOpenNow.current[idx] === true);
-  }
-  const replayKo = (idx: number) => tapPlay(sounds, koTag(idx), () => interp.replay(idx, undefined, () => mounted.current));
-
-  // one past bubble open at a time; the one closing and the one opening start plain (`tapRow`, as in the roleplay)
-  function toggleBubble(idx: number) {
-    const { open: next, close } = tapRow(openRow, String(idx));
-    const shut = Object.fromEntries(close.map((i) => [i, false]));
-    setNotesOpen((o) => ({ ...o, ...shut }));
-    setKo({ ...koOpenNow.current, ...shut });
-    setOpenRow(next);
-  }
-
-  // 「자막 보기」 / 「자막 접기」 on one bubble, remembered for the bubbles to come (the others on screen stay); the
-  // reading notes fold with the words, and a past bubble's own row closing leaves its subtitles as they are
-  function toggleSub(idx: number) {
-    const { open, remember } = tapSub(subOpenNow.current, idx);
-    setSub(open);
-    void subtitlePref.set(remember);
-  }
 
   // A tap on Sohee's Korean: her voice again, under the rule of a bubble's 🔊 (my turn only, stopping what plays)
   function replaySohee(idx: number, which: "hint" | "full") {
@@ -497,146 +394,33 @@ export function TalkScreen({ sounds, sohee, onHome }: Props) {
     );
   }
 
-  // Ryan's English line, the sentences I did not hear when I cut in weak (spec 2). The line he says now has its buttons
-  // out; a past one opens them on a tap. The buttons are the roleplay's, in its order.
-  function ryanBubble(b: Of<"ryan">, isNow: boolean) {
-    const speaking = isNow && ryanSpeaking(s, b.idx);
-    // the buttons: out on his current line once he has finished, on a tap for a past one; none while he speaks
-    const opened = !speaking && (isNow || openRow === String(b.idx));
-    const subs = subOpen[b.idx] === true;
-    const three = threes[b.idx];
-    const body = (
-      <>
-        {subs && !speaking ? (
-          <Text style={styles.ryanText}>
-            {b.parts.length === 0
-              ? b.text
-              : b.parts.map((p, i) => (
-                  <Text key={i} style={b.heard !== null && i >= b.heard ? styles.unheard : undefined}>
-                    {i > 0 ? " " : ""}
-                    {p.text}
-                  </Text>
-                ))}
-          </Text>
-        ) : (
-          <HiddenWords moving={speaking} />
-        )}
-        {opened && subs && notesOpen[b.idx] && three === "loading" && (
-          <Text style={common.sub}>{keepWords("세 줄을 만들고 있어요…")}</Text>
-        )}
-        {opened && subs && notesOpen[b.idx] && three && three !== "loading" && <ThreeLineView three={three} />}
-        {opened && (
-          <KoLine
-            view={koViewAt(b.idx)}
-            entry={interp.entry(b.idx)}
-            onReplay={() => replayKo(b.idx)}
-            playing={playingTag === koTag(b.idx)}
+  // my turn's bubble, and right under the words it redoes, where the thumb reaches, 「↻ 다시 말하기」 (spec talk-resay 1)
+  const myBubble = (b: Of<"me">) =>
+    bubbles.myBubble(
+      b,
+      b.idx === redoTarget(s, asked) && (
+        <View style={styles.redoRow}>
+          <Button
+            small
+            kind="secondary"
+            label="↻ 다시 말하기"
+            onPress={() => {
+              redoAt.current = b.idx;
+              mic.start();
+            }}
           />
-        )}
-        {opened && (
-          <View style={styles.links}>
-            <InRowButton
-              label={isNow ? "다시 듣기" : "듣기"}
-              playing={playingTag === bubbleTag(b.idx)}
-              onPress={() => playLine(b)}
-              dim={!listenOk}
-              textStyle={styles.link}
-            />
-            <Pressable onPress={() => toggleSub(b.idx)} hitSlop={8}>
-              <Text style={styles.link}>{subs ? "자막 접기" : "자막 보기 ›"}</Text>
-            </Pressable>
-            {subs && (
-              <Pressable onPress={() => toggleNotes(b.idx)} hitSlop={8}>
-                <Text style={styles.link}>{notesOpen[b.idx] ? "읽는 법 접기" : "읽는 법 보기 ›"}</Text>
-              </Pressable>
-            )}
-            <KoButton view={koViewAt(b.idx)} onPress={() => toggleKo(b.idx)} />
-          </View>
-        )}
-      </>
+        </View>
+      ),
     );
-    return (
-      <Named key={b.idx} part="ryan">
-        {isNow ? (
-          <View style={[styles.bubble, styles.ryan]}>{body}</View>
-        ) : (
-          <Pressable onPress={() => toggleBubble(b.idx)} style={[styles.bubble, styles.ryan, opened && styles.ryanOpen]}>
-            {body}
-          </Pressable>
-        )}
-      </Named>
-    );
-  }
-
-  // The sentence Ryan gave to say, under his bubble (spec talk-say-it 3): framed while his bubble is the last one (also
-  // while I record), a past row once I have spoken. ☆ saves its own line, as a fixed sentence's.
-  function sayBox(say: SayLine, current: boolean) {
-    return (
-      <SayBox
-        say={say}
-        current={current}
-        open={openRow === String(say.idx)}
-        onToggle={() => toggleBubble(say.idx)}
-        three={threes[say.idx]}
-        notesOpen={notesOpen[say.idx] === true}
-        onNotes={() => void toggleNotes(say.idx)}
-        playing={playingTag === sayTag(say.idx)}
-        listenOk={listenOk}
-        onListen={() => playSay(say)}
-        star={{
-          saved: saved.has(say.text),
-          busy: saved.pending(say.text),
-          onPress: () => rp && void saved.toggle(rp.id, say.idx, say.text),
-        }}
-      />
-    );
-  }
-
-  // what was heard of my turn; opened, its recording (spec 2, three-line-listen 3)
-  function myBubble(b: Of<"me">) {
-    const opened = openRow === String(b.idx);
-    return (
-      <Named key={b.idx} part="mine">
-        <Pressable onPress={() => toggleBubble(b.idx)} style={[styles.bubble, styles.user, opened && styles.userOpen]}>
-          <Text style={styles.plainText}>{keepWords(b.text)}</Text>
-          {opened && (
-            <View style={styles.links}>
-              <InRowButton
-                label="내 녹음"
-                playing={playingTag === recTag(b.rec)}
-                onPress={() => playRec(b.rec)}
-                dim={!listenOk}
-                textStyle={styles.link}
-              />
-            </View>
-          )}
-        </Pressable>
-        {/* right under the words it redoes, where the thumb reaches (spec talk-resay 1); outside the Pressable */}
-        {b.idx === redoTarget(s, asked) && (
-          <View style={styles.redoRow}>
-            <Button
-              small
-              kind="secondary"
-              label="↻ 다시 말하기"
-              onPress={() => {
-                redoAt.current = b.idx;
-                mic.start();
-              }}
-            />
-          </View>
-        )}
-      </Named>
-    );
-  }
 
   // Ryan's fixed English line asking for English after Korean said with 「🎤 말하기」 (spec 3): the yellow box, his
   // voice again on a tap
   function helpBubble(b: Of<"help">) {
     return (
       <Named key={b.idx} part="feedback">
-        <Pressable onPress={() => playHelp(b)} style={[styles.bubble, styles.feedback]}>
-          <Text style={styles.plainText}>{keepWords(b.text)}</Text>
-          {b.audio && <PlayLabel on={playingTag === bubbleTag(b.idx)} label="눌러서 다시 듣기" style={styles.hint} />}
+        <Pressable onPress={() => playHelp(b)} style={[bubbleStyles.bubble, styles.feedback]}>
+          <Text style={bubbleStyles.plainText}>{keepWords(b.text)}</Text>
+          {b.audio && <PlayLabel on={playingTag === bubbleTag(b.idx)} label="눌러서 다시 듣기" style={bubbleStyles.hint} />}
         </Pressable>
       </Named>
     );
@@ -664,7 +448,7 @@ export function TalkScreen({ sounds, sohee, onHome }: Props) {
         {s.bubbles.map((b) =>
           b.kind === "ryan" ? (
             <Fragment key={b.idx}>
-              {ryanBubble(b, b.idx === nowIdx)}
+              {ryanBubble(b, { isNow: b.idx === nowIdx, speaking: b.idx === nowIdx && ryanSpeaking(s, b.idx) })}
               {soheeBubble(b.idx)}
               {b.say && sayBox(b.say, b.idx === nowIdx)}
             </Fragment>
@@ -681,7 +465,7 @@ export function TalkScreen({ sounds, sohee, onHome }: Props) {
         {/* Ryan's answer as it is written, before it is his line: the moving bars only, no words and no buttons */}
         {s.pending !== "" && (
           <Named part="ryan">
-            <View style={[styles.bubble, styles.ryan]}>
+            <View style={[bubbleStyles.bubble, bubbleStyles.ryan]}>
               <HiddenWords moving />
             </View>
           </Named>
@@ -732,18 +516,7 @@ export function TalkScreen({ sounds, sohee, onHome }: Props) {
   );
 }
 
-// the bubble with its words hidden: the bars and a gray note (spec free-talk-design 9)
-function HiddenWords({ moving }: { moving: boolean }) {
-  return (
-    <View style={styles.hidden}>
-      <SpeakingBars moving={moving} />
-      <Text style={[styles.hint, { marginTop: 0 }]}>{keepWords(moving ? "라이언이 말하는 중" : "자막 숨김")}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  hidden: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 28 },
   wrap: { flex: 1, backgroundColor: colors.bg, paddingTop: top },
   header: { paddingHorizontal: 16, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: "#E9ECEF" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -751,19 +524,8 @@ const styles = StyleSheet.create({
   // 「N번째」 in my blue, where the roleplay has 「내 대사 2/3」 (spec 2)
   count: { fontSize: 14, fontWeight: "700", color: colors.primary, backgroundColor: colors.user, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
   scroll: { padding: 16, paddingBottom: 32 },
-  bubble: { borderRadius: 14, padding: 12, marginVertical: 5, maxWidth: "92%" },
-  ryan: { backgroundColor: colors.ryan, alignSelf: "flex-start" },
-  user: { backgroundColor: colors.user, alignSelf: "flex-end" },
+  // Ryan's fixed `help` line in the yellow box; the bubble itself is `useTalkBubbles`'s
   feedback: { backgroundColor: colors.feedback, alignSelf: "flex-start" },
-  ryanOpen: { backgroundColor: "#E9ECEF" },
-  userOpen: { backgroundColor: "#D0EBFF" },
-  ryanText: { fontSize: 20, color: colors.text, lineHeight: 28 },
-  // the sentences of a cut-off answer I did not hear (spec 2)
-  unheard: { color: colors.weak },
-  plainText: { fontSize: 17, color: colors.text, lineHeight: 25 },
-  hint: { fontSize: 13, color: colors.weak, marginTop: 4 },
-  links: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", rowGap: 12, columnGap: 16, marginTop: 8 },
-  link: { fontSize: 15, color: colors.primary, fontWeight: "600" },
   notice: { fontSize: 16, color: colors.sub, marginTop: 8 },
   redoRow: { alignSelf: "flex-end", marginBottom: 4 },
   micHint: { textAlign: "center", color: colors.primary, fontSize: 15, fontWeight: "600", marginBottom: 2 },

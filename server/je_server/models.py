@@ -172,6 +172,21 @@ class Roleplay(BaseModel):
     # a free talk has no script and stays out of the past-situation list, resuming, recent situations and copying;
     # records from before free talk are roleplays
     kind: Literal["roleplay", "talk"] = "roleplay"
+    # a free talk's name, by Ryan or by me (spec talk-history 3, 4); `frame.title_ko` stays as it is
+    name: str | None = None
+    # the record holding only the saved sentences of a deleted talk (spec talk-history 7): its lines do not follow
+    # one another, and it stays out of the past talks list
+    kept: bool = False
+
+    @model_serializer(mode="wrap")
+    def _leave_out_empty(self, handler: SerializerFunctionWrapHandler) -> dict:
+        # left out of the JSON when empty, so the contract's record keys stay as they were
+        out = handler(self)
+        if self.name is None:
+            out.pop("name", None)
+        if not self.kept:
+            out.pop("kept", None)
+        return out
 
 
 class Saved(BaseModel):

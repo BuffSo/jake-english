@@ -8,7 +8,7 @@ import os
 import re
 import threading
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
@@ -25,8 +25,8 @@ from .threeline import settled
 from .tts import VoiceError
 from .phrases import PHRASES, SOHEE_PHRASES, TALK_OPENERS, TALK_PHRASES, TIPS
 from .prompts import TALK_SPEECH
-from .review import (first_try, group_of, kept_tries, latest_run, past_items, resume_start, said_on, sentence_key,
-                     to_resume)
+from .review import (first_try, group_of, kept_tries, latest_run, line_of, past_items, resume_start, said_on,
+                     sentence_key, to_resume)
 from .store import Store
 
 log = logging.getLogger("je_server")
@@ -71,6 +71,21 @@ class Engine:
         # `/home` runs in a worker thread: two at once must not both take the day's tip
         self.tip_lock = threading.Lock()
         self.plays: dict[str, asyncio.Task] = {}  # play copies being made, one per recording
+        # sounds of a talk's lines made inside a request (「통역」 🔊, a hint's), how many now per talk: deleting the
+        # talk waits for them, like the background work (spec talk-history 6)
+        self.saying: dict[str, int] = {}
+
+    @contextlib.contextmanager
+    def making_sound(self, rp_id: str) -> Iterator[None]:
+        """Counts a sound of the talk made inside a request in `saying` until it is kept or failed. Entered before
+        the first await, so a delete that comes in between finds it."""
+        self.saying[rp_id] = self.saying.get(rp_id, 0) + 1
+        try:
+            yield
+        finally:
+            left = self.saying.pop(rp_id) - 1
+            if left:
+                self.saying[rp_id] = left
 
     # --- fixed phrases ------------------------------------------------------------------------
 
@@ -102,14 +117,23 @@ class Engine:
                 return None
         return self._ryan_said(TIPS[nxt % len(TIPS)])
 
+    @staticmethod
+    def fixed_sounds() -> list[tuple[str, str, str]]:
+        """The sounds no record points at, as (text, voice, lang): `warm` makes them, and deleting a talk keeps them
+        (spec talk-history 8)."""
+        return [*((text, "ryan", "korean") for text in [*PHRASES.values(), *TIPS]),
+                # a free talk's first questions and its fixed lines
+                *((text, "ryan", "english") for text in (*TALK_OPENERS, *TALK_PHRASES.values())),
+                # Sohee chance's full sentence comes at once (no Claude call), so her line with it is made ahead too
+                (SOHEE_PHRASES["hint_full"], "sohee", "korean")]
+
+    def fixed_keys(self) -> set[str]:
+        return {self.voice.key(voice, lang, text) for text, voice, lang in self.fixed_sounds()}
+
     async def warm(self) -> None:
         # made once and played many times, so heard back (check); the tips too, said once a day
-        for text in [*PHRASES.values(), *TIPS]:
-            await self.voice.say(text, "ryan", "korean", urgent=False, check=True)
-        for text in (*TALK_OPENERS, *TALK_PHRASES.values()):  # a free talk's first questions and its fixed lines
-            await self.voice.say(text, "ryan", "english", urgent=False, check=True)
-        # Sohee chance's full sentence comes at once (no Claude call), so her line with it is made ahead too
-        await self.voice.say(SOHEE_PHRASES["hint_full"], "sohee", "korean", urgent=False, check=True)
+        for text, voice, lang in self.fixed_sounds():
+            await self.voice.say(text, voice, lang, urgent=False, check=True)
 
     # --- helpers ------------------------------------------------------------------------------
 
@@ -130,7 +154,10 @@ class Engine:
 
     @staticmethod
     def context(rp: Roleplay, idx: int) -> str:
-        if rp.lines[idx].fix is not None:
+        if rp.kept:
+            # saved sentences left of a deleted talk were not said one after another (spec talk-history 7)
+            near = []
+        elif rp.lines[idx].fix is not None:
             # a fix line stands in for the turn it fixes, so its 「앞 대사」 is Ryan's line before that turn and nothing
             # follows it (spec free-talk-design 8)
             before = line_before(rp, idx)
@@ -419,7 +446,10 @@ class Engine:
 
     async def _make_ko(self, rp_id: str, idx: int) -> str:
         rp, line = self.get_line(rp_id, idx)
-        if line.fix is not None:
+        if rp.kept:
+            # saved sentences left of a deleted talk were not said one after another (spec talk-history 7)
+            before, after = None, None
+        elif line.fix is not None:
             # a fix line stands in for the turn it fixes: Ryan's line before that turn, and nothing after (spec
             # free-talk-design 8 「앞 대사」)
             prev = line_before(rp, idx)
@@ -449,8 +479,9 @@ class Engine:
             raise NotFound(f"{rp_id}/{idx}/ko")
         if line.ko_audio is not None and self.voice.path(line.ko_audio).is_file():
             return line.ko_audio
-        key = await self.voice.say(line.ko, "sohee", "korean", urgent=True, check=True)
-        await self.update_line(rp_id, idx, line.text, ko_audio=key)
+        with self.making_sound(rp_id):
+            key = await self.voice.say(line.ko, "sohee", "korean", urgent=True, check=True)
+            await self.update_line(rp_id, idx, line.text, ko_audio=key)
         return key
 
     # --- situation input ----------------------------------------------------------------------
@@ -597,7 +628,8 @@ class Engine:
             kept = ([tries[last]] if last is not None else []) + tries[0 if last is None else last + 1:][-ASIDES_KEPT:]
             # a fix line is said in place of the turn it fixes, so the talk goes up to that turn (spec free-talk-design
             # 8 「앞 대사」); a free talk is Ryan's English replies and my English turns, as Claude was given them
-            went = self.history(rp, line.fix.of if line.fix is not None else idx)
+            # none for a kept record: the lines before are other saved sentences, not this talk (spec talk-history 7)
+            went = [] if rp.kept else self.history(rp, line.fix.of if line.fix is not None else idx)
             if rp.kind == "talk":
                 went = [(who, said_as) for (who, said_as), l in zip(went, rp.lines)
                         if l.kind in ("reply", "turn") and not l.dropped]
@@ -810,8 +842,8 @@ class Engine:
         return out
 
     def _resolve(self, s: Saved) -> tuple[Roleplay, ScriptLine] | None:
-        """The roleplay and line a saved entry points at: its own line while it still says the sentence, else the
-        first line of that roleplay that does; None when the roleplay or the sentence is gone."""
+        """The roleplay and line a saved entry points at (`review.line_of`); None when the roleplay or the sentence is
+        gone."""
         try:
             rp = self.store.load(s.rp_id)
         except KeyError:
@@ -819,9 +851,7 @@ class Engine:
         except ValueError:  # an unreadable record is skipped like in `Store.all`, not the whole list (todo 01)
             log.warning("unreadable roleplay %s", s.rp_id)
             return None
-        here = rp.lines[s.idx] if s.idx < len(rp.lines) else None
-        line = here if here and sentence_key(here.text) == s.key else next(
-            (l for l in rp.lines if sentence_key(l.text) == s.key), None)
+        line = line_of(rp, s)
         return (rp, line) if line is not None else None
 
     async def set_saved(self, rp_id: str, idx: int, on: bool) -> dict:

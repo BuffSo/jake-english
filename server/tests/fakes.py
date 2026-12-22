@@ -185,6 +185,9 @@ class FakeClaude:
         self.chunk_calls: list[list[dict]] = []  # the items each chunks() was given
         self.chunk_gate = None  # an asyncio.Event to hold chunks until set
         self.chunk_answer = lambda items: [None] * len(items)  # items -> the chunks; a test may set one that raises
+        self.name_calls: list[str] = []
+        self.name_gate = None  # an asyncio.Event to hold name_talk until set
+        self.name_answer: str | None = "주말 이야기"
 
     def _maybe_fail(self):
         if self.fail_next:
@@ -204,6 +207,13 @@ class FakeClaude:
             await self.annotate_gate.wait()
         self._maybe_fail()
         return noted(text)
+
+    async def name_talk(self, conversation):
+        self.name_calls.append(conversation)
+        if self.name_gate is not None:
+            await self.name_gate.wait()
+        self._maybe_fail()
+        return self.name_answer
 
     async def interpret(self, frame, line, before, after, speech=None):
         self.interpret_calls.append({"frame": frame.model_dump(), "line": line, "before": before, "after": after,
@@ -302,6 +312,7 @@ class FakeVoice:
         # the worker's reference fingerprints by its voice name and language (`tts.Voice.refs`); none by default
         self.refs: dict[str, dict[str, str]] = {}
         self.demoted: list[str] = []  # keys passed to `demote` (`tts.Voice.demote`)
+        self.say_gate = None  # an asyncio.Event to hold say until set
 
     def demote(self, keys):
         self.demoted.extend(keys)
@@ -327,6 +338,8 @@ class FakeVoice:
         self.ranks.append(rank)
         if check:
             self.checked.append(text)
+        if self.say_gate is not None:
+            await self.say_gate.wait()
         if text == self.fail_text:
             raise VoiceError("fake")
         key = self.key(voice, lang, text)

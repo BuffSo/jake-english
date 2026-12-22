@@ -850,9 +850,10 @@ class Talks:
         voice = self.engine.voice
         if hint.audio is not None and voice.path(hint.audio).is_file():
             return hint.audio
-        key = await voice.say(f"{hint.meaning_ko} {SOHEE_PHRASES['hint_start']}", "sohee", "korean", urgent=True,
-                              check=True)
-        await self._keep_hint(rp_id, idx, audio=key)
+        with self.engine.making_sound(rp_id):  # deleting the talk waits for it (spec talk-history 6)
+            key = await voice.say(f"{hint.meaning_ko} {SOHEE_PHRASES['hint_start']}", "sohee", "korean", urgent=True,
+                                  check=True)
+            await self._keep_hint(rp_id, idx, audio=key)
         return key
 
     async def show_full(self, rp_id: str, idx: int) -> dict:
@@ -878,7 +879,8 @@ class Talks:
             text = hint.full
         else:
             raise NotFound(f"{rp_id}/{idx}/{n}")
-        return await self.engine.voice.say(text, "ryan", "english", urgent=True)
+        with self.engine.making_sound(rp_id):  # deleting the talk waits for it (spec talk-history 6)
+            return await self.engine.voice.say(text, "ryan", "english", urgent=True)
 
     async def hint_three(self, rp_id: str, idx: int) -> ThreeLine:
         """The full sentence's notes (「읽는 법 보기」), made when first asked and kept, once it was shown. Two asks at

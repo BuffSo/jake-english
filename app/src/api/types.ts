@@ -67,6 +67,10 @@ export type Roleplay = {
   pick: string | null;
   // "talk" for a free talk; a server from before free talk sends no kind, which is a roleplay
   kind: "roleplay" | "talk";
+  // a free talk's name, from Ryan or as I typed it (spec talk-history 3, 4); absent while it has none
+  name?: string;
+  // only the ☆ sentences kept from a deleted talk (spec talk-history 7); absent otherwise
+  kept?: boolean;
 };
 export type Said = { text: string; audio: string };
 // the sentence Ryan gave to say at the end of a reply (spec talk-say-it); `parts` is its sound
@@ -157,6 +161,18 @@ export type TalkItem = { line: ScriptLine; rec: TryRef | null };
 // from an older server
 export type TalkEnd = { items: TalkItem[]; say: Said | null; sohee?: number };
 
+// 「지난 대화」: one free talk I said something in (spec talk-history 2). `title` is its name, null while it has none;
+// `first` what I said first; `turns` my turns; `recordings` and `saved` what a delete takes and keeps
+export type TalkRow = {
+  id: string;
+  title: string | null;
+  first: string;
+  created: string;
+  turns: number;
+  recordings: number;
+  saved: number;
+};
+
 // Key lists checked against contract/ by the tests; the type checks below keep them in step with the types.
 export const ROLEPLAY_KEYS = ["id", "created", "situation", "frame", "lines", "attempts", "pos", "origin", "topic", "pick", "kind"] as const;
 export const LINE_KEYS = ["idx", "speaker", "text", "kind", "three", "audio", "ko", "ko_audio", "parts", "heard_upto", "fix", "hint"] as const;
@@ -166,6 +182,7 @@ export const EVENT_TYPES = ["heard", "text", "audio", "error", "done"] as const;
 export const TALK_EVENT_TYPES = ["heard", "text", "reply", "audio", "error", "done"] as const;
 export const TALK_END_KEYS = ["items", "say", "sohee"] as const;
 export const TALK_ITEM_KEYS = ["line", "rec"] as const;
+export const TALK_ROW_KEYS = ["id", "title", "first", "created", "turns", "recordings", "saved"] as const;
 export const SUMMARY_KEYS = ["say", "lines"] as const;
 export const TRY_KEYS = ["n", "mode", "heard", "followed", "issues", "point_ko"] as const;
 export const ISSUE_KEYS = ["target", "heard", "say_ko"] as const;
@@ -185,7 +202,8 @@ export const LATEST_KEYS = ["versionCode", "version", "builtAt", "sizeBytes", "m
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 export const KEYS_MATCH: [
-  Same<keyof Roleplay, (typeof ROLEPLAY_KEYS)[number]>,
+  // `name` and `kept` are only on records that have them (spec talk-history), so they are not in the contract's key list
+  Same<keyof Omit<Roleplay, "name" | "kept">, (typeof ROLEPLAY_KEYS)[number]>,
   // `dropped` is only on a dropped line (spec talk-resay 3) and `given_by` only on a turn given by Ryan and `chunk` only on a line that has one, so they are not in the contract's key list
   Same<keyof Omit<ScriptLine, "dropped" | "given_by" | "chunk">, (typeof LINE_KEYS)[number]>,
   Same<keyof Syllable, (typeof SYLLABLE_KEYS)[number]>,
@@ -206,4 +224,5 @@ export const KEYS_MATCH: [
   Same<TalkEvent["type"], (typeof TALK_EVENT_TYPES)[number]>,
   Same<keyof TalkEnd, (typeof TALK_END_KEYS)[number]>,
   Same<keyof TalkItem, (typeof TALK_ITEM_KEYS)[number]>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
+  Same<keyof TalkRow, (typeof TALK_ROW_KEYS)[number]>,
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];

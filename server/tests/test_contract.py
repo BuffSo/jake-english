@@ -39,6 +39,20 @@ def test_past_example_has_the_engine_shape():
     assert set(raw) == {"items"} and all(set(i) == {"group", "title_ko", "first", "latest"} for i in raw["items"])
 
 
+def test_talks_example_has_the_engine_shape():
+    raw = json.loads((CONTRACT / "talks.json").read_text(encoding="utf-8"))
+    assert set(raw) == {"items"}
+    assert all(set(i) == {"id", "title", "first", "created", "turns", "recordings", "saved"} for i in raw["items"])
+    assert any(i["title"] for i in raw["items"]) and any(i["title"] is None for i in raw["items"])
+
+
+def test_talk_name_limit_is_the_contract_one():
+    # the app turns 「저장」 off past the same limit (`app/src/flow/talkHistory.ts`), so a name it sends is not a 422
+    from je_server.talk_history import NAME_MAX
+
+    assert json.loads((CONTRACT / "talk-name.json").read_text(encoding="utf-8")) == {"max": NAME_MAX}
+
+
 def test_saved_example_has_the_engine_shape():
     raw = json.loads((CONTRACT / "saved.json").read_text(encoding="utf-8"))
     assert set(raw) == {"items"}

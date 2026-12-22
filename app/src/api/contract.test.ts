@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
+import { NAME_MAX } from "../flow/talkHistory";
 import { NdjsonSplitter } from "./ndjson";
 import {
   EVENT_TYPES,
@@ -19,6 +20,7 @@ import {
   TALK_END_KEYS,
   TALK_EVENT_TYPES,
   TALK_ITEM_KEYS,
+  TALK_ROW_KEYS,
   TOPIC_KEYS,
   TRANSCRIPT_KEYS,
   TRY_KEYS,
@@ -32,6 +34,8 @@ import homeTopics from "../../../contract/home-topics.json";
 import resume from "../../../contract/resume.json";
 import talk from "../../../contract/talk.json";
 import talkEnd from "../../../contract/talk-end.json";
+import talks from "../../../contract/talks.json";
+import talkName from "../../../contract/talk-name.json";
 import appLatest from "../../../contract/app-latest.json";
 
 const sorted = (a: readonly string[]) => [...a].sort();
@@ -123,6 +127,16 @@ test("talk end example has the keys the review screen reads", () => {
     if (line.chunk !== undefined) expect(line.chunk.length > 0 && line.text.includes(line.chunk)).toBe(true);
     expect(sorted(Object.keys(i.line.fix))).toEqual(sorted(FIX_KEYS));
   }
+});
+
+test("talks example has the keys the app reads", () => {
+  expect(talks.items.length).toBeGreaterThan(0);
+  for (const i of talks.items) expect(sorted(Object.keys(i))).toEqual(sorted(TALK_ROW_KEYS));
+});
+
+test("a talk's name has the Mac's limit (spec talk-history 4)", () => {
+  // past it 「저장」 is off; the Mac answers 422 to a longer name
+  expect(talkName).toEqual({ max: NAME_MAX });
 });
 
 test("app update example has the keys the app reads (spec app-auto-update)", () => {

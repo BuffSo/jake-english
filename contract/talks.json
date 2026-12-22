@@ -1,0 +1,22 @@
+{
+ "items": [
+  {
+   "id": "b1b2c3d4e5f6",
+   "title": "주말 등산 이야기",
+   "first": "I went hiking with my friends.",
+   "created": "2026-12-22T12:59:00",
+   "turns": 10,
+   "recordings": 8,
+   "saved": 2
+  },
+  {
+   "id": "a1b2c3d4e5f6",
+   "title": null,
+   "first": "I cooked pasta for dinner.",
+   "created": "2026-12-20T09:00:00",
+   "turns": 3,
+   "recordings": 3,
+   "saved": 0
+  }
+ ]
+}
