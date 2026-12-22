@@ -785,4 +785,6 @@ def test_talk_route_needs_token_and_refuses_others(client, engine, fake_claude):
         r = client.get(f"/talks/{rp_id}")
         assert r.status_code == 404 and r.json()["code"] == "not_found"
     assert client.get("/talks/xyz").status_code == 422
+    del client.headers["Authorization"]  # no header at all
+    assert client.get(f"/talks/{talk.id}").status_code == 401
     assert fake_claude.name_calls == []
