@@ -135,7 +135,7 @@ export function HomeScreen({ sounds, home, setHome, onRoleplay, onTalk, onReview
               icon="↻"
               iconSize={34}
               title="복습하기"
-              line="지난 상황과 대화, 모아 둔 문장을 다시 말해 봐요"
+              line="지난 대화와 모아 둔 문장을 다시 말해요"
               color={colors.review}
               onPress={() => leave(onReview)}
             />
