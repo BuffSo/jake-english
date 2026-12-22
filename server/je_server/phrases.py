@@ -25,15 +25,13 @@ PHRASES: dict[str, str] = {
 # Ryan's greeting and questions on the first screen: English, in Ryan's English voice, so each start of the app is a bit
 # of English to hear; his feedback stays Korean (spec docs/superpowers/specs/2026-12-22-home-greeting-english-
 # design.md). Shown as they are, English only.
-# A greeting and a question go together, `/home`'s `greeting` and `ask_mode`: five pairs taken in turn, one per start of
+# A greeting and a question go together, `/home`'s `greeting` and `ask_mode`: three pairs taken in turn, one per start of
 # the app, so the same words never come twice in a row (user, spec docs/superpowers/specs/2026-12-22-home-greeting-
 # variety-design.md). None is tied to the time of day (user). Each pair is to get one talking video, so a pair changed
 # or added here means a video to make.
 HOME_OPENINGS: tuple[tuple[str, str], ...] = (
     ("Hi, I'm Ryan. Good to see you again.", "What do you want to practice today?"),
-    ("Hey, it's Ryan. Welcome back.", "What should we practice today?"),
     ("Hi, it's Ryan. I'm glad you're here.", "What do you want to start with?"),
-    ("Hello, it's Ryan. Let's speak some English.", "What do you want to try today?"),
     ("Hey, Ryan here. I'm ready when you are.", "What would you like to do first?"),
 )
 HOME_PHRASES: dict[str, str] = {

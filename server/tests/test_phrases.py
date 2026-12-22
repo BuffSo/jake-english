@@ -37,13 +37,11 @@ def test_first_screen_lines_are_english():
     assert not set(HOME_PHRASES) & set(PHRASES)
 
 
-def test_five_openings_in_the_order_the_user_heard():
-    # spec home-greeting-variety: five pairs taken in turn (user), none tied to the time of day (user)
+def test_three_openings_in_the_order_the_user_picked():
+    # spec home-greeting-variety: three pairs taken in turn (user), none tied to the time of day (user)
     assert HOME_OPENINGS == (
         ("Hi, I'm Ryan. Good to see you again.", "What do you want to practice today?"),
-        ("Hey, it's Ryan. Welcome back.", "What should we practice today?"),
         ("Hi, it's Ryan. I'm glad you're here.", "What do you want to start with?"),
-        ("Hello, it's Ryan. Let's speak some English.", "What do you want to try today?"),
         ("Hey, Ryan here. I'm ready when you are.", "What would you like to do first?"),
     )
 
