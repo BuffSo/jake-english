@@ -19,17 +19,17 @@
 - 줄 종류(스펙 9): 라이언 줄은 `shadow`, 말해 볼 문장과 고친 문장(`speaker: "user"`)은 `practice`.
 - 시도는 그 대화의 줄에 쌓인다(ADR-0011). 「N번 말함」(`mine`)에는 세지 않는다. 지우기 확인 창의 녹음 수 N에는 든다.
 - 맥 서버는 새 평가를 만들지 않는다(스펙 9). 따라 말하기 화면을 따로 그리지 않는다.
-- 앱 화면 글은 스펙의 글 그대로: 「🎤 따라 말하기」, 「🎤 처음부터 따라 말하기」. main을 거쳐 정한 글(아래 「정할 것」)은 작업 6에 넣는다.
+- 앱 화면 글은 스펙의 글 그대로: 「🎤 따라 말하기」, 「🎤 처음부터 따라 말하기」. main을 거쳐 정한 글(아래 「정한 것」)은 작업 6에 넣는다.
 - CSS 단위 규칙은 이 앱(React Native)에 해당하지 않는다. 기존 `StyleSheet` 숫자 방식을 따른다.
 - worktree에서 git은 `/usr/bin/git`로 부른다. `git add`는 파일을 지정한다. 커밋은 Conventional Commits 영어, AI 서명 없이, `git commit -F - <<'EOF'`.
 
-## 정할 것 (main을 거쳐 사용자가 정한다, 작업 6이 답을 기다린다)
+## 정한 것 (2026-12-22, 사용자가 main을 거쳐 「ㅇㅋ」, 모두 추천대로)
 
-1. 「지난 대화」 탭을 처음 열 때 기다리는 표시와 글.
-2. 소리를 만들지 못한 고친 문장의 「듣기」.
-3. 지우기가 409 `busy`로 거절될 때의 안내 글.
-
-답이 오기 전에 작업 1~5를 한다. 작업 6의 해당 단계는 답의 글을 그대로 넣는다.
+1. 「지난 대화」 탭을 처음 열 때: 목록이 오기 전(`items === null && !error`) `Waiting who="ryan" text="지난 대화를 불러오고 있어요"`. 0.5초(`SHOW_AFTER`) 안에 오면 보이지 않는다.
+2. 소리를 만들지 못한 고친 문장: 「듣기」를 늘 둔다. 소리(`audio`)가 없으면 누를 때 `api.getLine(rp.id, idx)`로 맥이 만들게 하고 받은 소리를 튼다(맥의 목소리라 돈이 들지 않는다).
+3. 지우기가 409 `busy`로 거절될 때의 글: 「맥이 아직 이 대화를 정리하고 있어요. 잠시 뒤에 다시 지워 주세요.」
+4. 구현: superpowers:subagent-driven-development(작업마다 만드는 에이전트와 검토 에이전트, 마지막에 전체 검토).
+5. 실제 모델 시험: Claude 호출 최대 20번(평가 12번, 읽는 법 8번). 넘기지 않는다.
 
 ## Review Focus
 
@@ -308,14 +308,14 @@ test("freshRow takes the Mac's row of now, else the list's", () => {
 - Test: `app/src/flow/talkHistory.test.ts`
 
 **Interfaces:**
-- Produces: `deleteFailure(e: unknown): "gone" | string` — `ApiError`의 `status === 404`(또는 `code === "not_found"`)면 `"gone"`(지운 것으로 보고 목록으로), `status === 409`면 정할 것 3의 글, 그 밖에는 `messageOf(e)`.
+- Produces: `deleteFailure(e: unknown): "gone" | string` — `ApiError`의 `status === 404`(또는 `code === "not_found"`)면 `"gone"`(지운 것으로 보고 목록으로), `status === 409`면 정한 것 3의 글, 그 밖에는 `messageOf(e)`.
 
 - [ ] **Step 1: 실패하는 시험을 쓴다**
 
 ```ts
 test("deleteFailure", () => {
   expect(deleteFailure(new ApiError("not_found", undefined, 404))).toBe("gone");
-  expect(deleteFailure(new ApiError("unknown", undefined, 409))).toBe(<정할 것 3의 글>);
+  expect(deleteFailure(new ApiError("unknown", undefined, 409))).toBe("맥이 아직 이 대화를 정리하고 있어요. 잠시 뒤에 다시 지워 주세요.");
   expect(deleteFailure(new ApiError("offline"))).toBe(OFFLINE);
 });
 ```
@@ -325,18 +325,18 @@ test("deleteFailure", () => {
 - [ ] **Step 3: 구현한다**
 
 - 지우기의 `catch`: `deleteFailure`가 `"gone"`이면 `talkDeleted`로 목록에 돌아가고, 아니면 그 글을 지금처럼 보인다(할 일 「하면 좋은 것」 1).
-- 정할 것 1: `TalksTab`에서 `items === null && !error`일 때 답의 모양과 글(`Waiting`, 추천이면 `who="ryan"`).
-- 정할 것 2: 답이 「다시 청한다」면 고친 문장 칸의 「듣기」를 소리가 없어도 보이고, 누르면 `api.getLine(rp.id, idx)`로 받은 줄의 `audio`를 틀며 기록(`rp`)의 그 줄을 바꿔 둔다. 받는 동안 같은 칸의 두 번째 누름은 무시한다(`createGate`). 실패하면 그 칸 아래 `ErrorText`.
+- 정한 것 1: `TalksTab`에서 `items === null && !error`일 때 `<Waiting who="ryan" text="지난 대화를 불러오고 있어요" />`.
+- 정한 것 2: 고친 문장 칸의 「듣기」를 소리가 없어도 보이고, 누르면 `api.getLine(rp.id, idx)`로 받은 줄의 `audio`를 틀며 기록(`rp`)의 그 줄을 바꿔 둔다. 받는 동안 같은 칸의 두 번째 누름은 무시한다(`createGate`). 실패하면 그 칸 아래 `ErrorText`.
 - 이름을 보내는 동안(`renaming`) 「취소」를 끈다(할 일 「하면 좋은 것」 3).
 
 - [ ] **Step 4: 돌려 통과를 본다** — `cd app && npx jest && npx tsc --noEmit`.
 
-- [ ] **Step 5: 커밋** — `feat(app): tell a busy delete apart and replay a fix without sound`(정할 것의 답과 이유를 본문에).
+- [ ] **Step 5: 커밋** — `feat(app): tell a busy delete apart and replay a fix without sound`(정한 것과 이유를 본문에).
 
 ### Task 7: 문서, 할 일 닫기, jest 끝의 경고 보기
 
 **Files:**
-- Modify: `docs/superpowers/specs/2026-12-22-talk-history-design.md` (「맥 서버」에 `GET /talks/{id}`, 9에 `from: "talk"`과 돌아오는 곳, 6의 바쁨에 「돌고 있는 연습」, 정할 것 셋의 답)
+- Modify: `docs/superpowers/specs/2026-12-22-talk-history-design.md` (「맥 서버」에 `GET /talks/{id}`, 9에 `from: "talk"`과 돌아오는 곳, 6의 바쁨에 「돌고 있는 연습」, 정한 것 셋)
 - Modify: `docs/guide/SERVER_기록_지우기_20261222.md` (바쁨 검사에 연습, 강세 값 묶음이 지운 대화를 넘기는 것)
 - Create: `docs/todo/20261222_05_todo_talk_history_pr2_followups.md` (원래 폴더 파일을 복사, 상태 완료)
 - Possibly modify: `app/jest.config.*` 또는 시험 파일 (경고의 원인을 찾았을 때만)
