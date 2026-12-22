@@ -566,6 +566,28 @@ async def test_a_talk_still_running_is_not_deleted(engine, talks):
     assert (await h.delete(talk.id))["recordings"] == 0  # once the end is over
 
 
+@pytest.mark.parametrize("where", ["tasks", "threes", "kos", "finishing", "hinting", "hint_threes"])
+async def test_a_talk_still_making_sounds_is_not_deleted(engine, talks, where):
+    """Its background work would write a sound after the cleanup that nothing points at (final review 1)."""
+    from je_server.talk import TalkBusy
+
+    talk = said_and_fixed_talk(engine)
+    other = keep(engine, "00000000000b", "2026-12-21T10:00:00")
+    tasks = getattr(engine if where in ("tasks", "threes", "kos") else talks, where)
+    h = TalkHistory(engine, talks)
+    pending = asyncio.ensure_future(asyncio.sleep(10))
+    tasks[(talk.id, 4)] = pending
+    with pytest.raises(TalkBusy):
+        await h.delete(talk.id)
+    assert engine.store.load(talk.id) == talk
+    assert (await h.delete(other.id))["recordings"] == 0  # another talk's work does not hold this one
+    pending.cancel()
+    done = asyncio.ensure_future(asyncio.sleep(0))
+    await done
+    tasks[(talk.id, 4)] = done  # a done task kept under its key (`Engine.tasks` keeps them)
+    assert (await h.delete(talk.id))["recordings"] == 0
+
+
 async def test_delete_waits_for_a_change_being_saved(engine, talks):
     talk = said_and_fixed_talk(engine)
     h = TalkHistory(engine, talks)

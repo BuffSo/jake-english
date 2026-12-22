@@ -100,6 +100,11 @@ def sound_keys(rp: Roleplay) -> set[str]:
     return {key for key in keys if key and KEY.fullmatch(key)}
 
 
+def _working(rp_id: str, tasks: dict[tuple[str, int], asyncio.Task]) -> bool:
+    """Whether a task for one of the talk's lines is not done yet; `Engine.tasks` keeps done ones under their key."""
+    return any(key[0] == rp_id and not task.done() for key, task in tasks.items())
+
+
 class BadName(Exception):
     """A typed name with nothing in it or longer than `NAME_MAX` (spec talk-history 4)."""
 
@@ -177,9 +182,10 @@ class TalkHistory:
     async def delete(self, rp_id: str) -> dict:
         """Deletes a free talk for good (spec 6, ADR-0017) and returns how many recordings went and how many saved
         sentences were moved to its kept record. NotFound: no such free talk, or the sentences kept from a deleted one.
-        TalkBusy: a turn is running or the talk is being ended. Done under the talk's lock, so a rename or a name of
-        Ryan's coming later cannot save it again (they load it first and find it gone), and with nothing awaited
-        between the check and the last file: a turn cannot start in between."""
+        TalkBusy: a turn is running, the talk is being ended, or a sound or notes of its lines are still being made
+        (spec 8: that sound would be written after the cleanup, with nothing pointing at it). Done under the talk's
+        lock, so a rename or a name of Ryan's coming later cannot save it again (they load it first and find it gone),
+        and with nothing awaited between the checks and the last file: a turn or a sound cannot start in between."""
         from .engine import NotFound  # imported here, like `_keep` in `_name_task`
         from .talk import TalkBusy
 
@@ -189,7 +195,8 @@ class TalkHistory:
             raise NotFound(rp_id)
         async with engine.lock(rp_id), engine.saved_lock:
             rp = engine.load(rp_id)  # deleted meanwhile: NotFound
-            if rp_id in talks.turning or rp_id in talks.running or talks._ending(rp_id) is not None:
+            if (rp_id in talks.turning or rp_id in talks.running or talks._ending(rp_id) is not None
+                    or any(_working(rp_id, tasks) for tasks in self._background())):
                 raise TalkBusy(rp_id)
             moved = self._keep_saved(rp)  # first: a failure here leaves the talk as it was (spec 6 「차례」 1)
             recordings, keys = store.rec_count(rp_id), self._sounds(rp)
@@ -197,6 +204,12 @@ class TalkHistory:
             sounds = self._remove_unused(keys)
         log.info("talk deleted %s recordings=%d moved=%d sounds=%d", rp_id, recordings, moved, sounds)
         return {"recordings": recordings, "moved": moved}
+
+    def _background(self) -> tuple[dict[tuple[str, int], asyncio.Task], ...]:
+        """The work that goes on for a talk's lines after its turn is over, each keyed by (talk ID, line): the line's
+        sound and notes, Sohee's Korean, the rest of a cut-off reply, a hint and its notes."""
+        engine, talks = self.engine, self.talks
+        return engine.tasks, engine.threes, engine.kos, talks.finishing, talks.hinting, talks.hint_threes
 
     def _keep_saved(self, rp: Roleplay) -> int:
         """Moves the talk's saved sentences to a kept record of their own (spec 7); how many. When the saved-sentence
