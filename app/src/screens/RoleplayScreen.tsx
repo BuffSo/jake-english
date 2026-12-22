@@ -23,6 +23,7 @@ import { HeardLine } from "../ui/HeardLine";
 import { heardKey } from "../ui/heardView";
 import { InRowButton } from "../ui/InRowButton";
 import { KoButton, KoLine } from "../ui/Interpret";
+import { Chunked } from "../ui/Chunked";
 import { LineToSay } from "../ui/LineToSay";
 import { PlayLabel } from "../ui/PlayIcon";
 import { keepWords } from "../ui/keepWords";
@@ -565,7 +566,7 @@ export function RoleplayScreen({ state, dispatch, sounds }: Props) {
       <Named key={at} part="mine" onLayout={row ? (e) => laidOut(row, e) : undefined}>
         <Pressable onPress={() => row && toggleBubble(row)} style={[styles.bubble, styles.user, opened && styles.userOpen]}>
           <Text style={styles.plainText}>
-            {b.script}
+            <Chunked text={b.script ?? ""} chunk={idx !== undefined ? lineAt(idx)?.chunk : undefined} />
             {star?.saved && !opened && <Text> </Text>}
             {star?.saved && !opened && <StarMark />}
           </Text>
@@ -722,6 +723,7 @@ export function RoleplayScreen({ state, dispatch, sounds }: Props) {
             <View style={[styles.bubble, styles.now]}>
               <LineToSay
                 text={line.text}
+                chunk={line.chunk}
                 three={lineNotes(line, threes[line.idx], !!noNotes[line.idx])}
                 open={state.reading}
                 onToggle={() => dispatch({ type: "toggleReading" })}

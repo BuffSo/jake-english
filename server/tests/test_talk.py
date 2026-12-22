@@ -1803,6 +1803,79 @@ async def test_drop_before_the_reply_is_saved_demotes_the_sounds_as_voiced(talks
     assert {fake_voice.key("ryan", "english", s) for s in [*LEAD, SAY]} <= set(fake_voice.demoted)
 
 
+# --- the key chunk of the say-it sentence (docs/superpowers/specs/2026-12-20-key-chunk-design.md 2) -----------------
+
+CHUNK = "I had a picnic"
+
+
+async def test_say_gets_its_chunk(talks, engine, speech_bytes, fake_claude):
+    fake_claude.chunk_answer = lambda items: [CHUNK]
+    rp_id, ev = await said_with(talks, fake_claude, speech_bytes)
+    [reply] = [e for e in ev if e["type"] == "reply"]
+    assert reply["say"]["chunk"] == CHUNK
+    assert engine.load(rp_id).lines[3].chunk == CHUNK
+    assert fake_claude.chunk_calls[-1] == [{"sentence": SAY, "said": None}]  # the sentence only
+
+
+async def test_say_without_chunk_has_no_key(talks, engine, speech_bytes, fake_claude):
+    fake_claude.chunk_answer = lambda items: [None]
+    rp_id, ev = await said_with(talks, fake_claude, speech_bytes)
+    [reply] = [e for e in ev if e["type"] == "reply"]
+    assert "chunk" not in reply["say"] and engine.load(rp_id).lines[3].chunk is None
+    assert "chunk" not in engine.load(rp_id).lines[3].model_dump(mode="json")
+
+
+async def test_say_chunk_failure_still_gives_the_box(talks, engine, speech_bytes, fake_claude):
+    def boom(items):
+        raise RuntimeError("quick model down")
+
+    fake_claude.chunk_answer = boom
+    rp_id, ev = await said_with(talks, fake_claude, speech_bytes)
+    [reply] = [e for e in ev if e["type"] == "reply"]
+    assert reply["say"]["text"] == SAY and "chunk" not in reply["say"]
+    assert [l.kind for l in engine.load(rp_id).lines] == ["reply", "turn", "reply", "say"]
+    assert ev[-1] == {"type": "done", "idx": 2}
+
+
+async def test_say_chunk_waits_at_most_say_wait(talks, engine, speech_bytes, fake_claude, monkeypatch):
+    from je_server import talk
+    monkeypatch.setattr(talk, "SAY_WAIT", 0.05)
+    fake_claude.chunk_answer = lambda items: [CHUNK]
+    fake_claude.chunk_gate = asyncio.Event()  # never opened
+    rp_id, ev = await said_with(talks, fake_claude, speech_bytes)
+    [reply] = [e for e in ev if e["type"] == "reply"]
+    assert reply["say"]["text"] == SAY and "chunk" not in reply["say"]
+    assert engine.load(rp_id).lines[3].chunk is None
+
+
+async def test_say_chunk_wait_then_dropped_keeps_nothing(talks, engine, speech_bytes, fake_claude):
+    rp = await talks.create()
+    fake_claude.talk_pieces = list(SAY_PIECES)
+    fake_claude.chunk_answer = lambda items: [CHUNK]
+    fake_claude.chunk_gate = asyncio.Event()
+    turn = asyncio.create_task(run(talks, rp.id, speech_bytes))
+    await until(lambda: fake_claude.chunk_calls)
+    await talks.drop(rp.id, 1)
+    fake_claude.chunk_gate.set()
+    ev = await asyncio.wait_for(turn, 2)
+    assert not [e for e in ev if e["type"] == "reply"]
+    assert [l.idx for l in engine.load(rp.id).lines] == [0, 1]  # no Ryan line, no say line
+
+
+async def test_no_say_sentence_no_chunk_call(talks, speech_bytes, fake_claude):
+    rp = await talks.create()
+    await run(talks, rp.id, speech_bytes)
+    assert fake_claude.chunk_calls == []
+
+
+async def test_chunk_log_has_no_sentence(talks, speech_bytes, fake_claude, caplog):
+    caplog.set_level(logging.INFO, logger="je_server")
+    fake_claude.chunk_answer = lambda items: [CHUNK]
+    await said_with(talks, fake_claude, speech_bytes)
+    assert re.search(r"say chunk found=True \d+\.\d+", caplog.text)
+    assert SAY not in caplog.text and CHUNK not in caplog.text
+
+
 async def test_end_puts_the_say_sentence_behind_the_fixes_too(talks, engine, speech_bytes, fake_claude, fake_voice):
     rp_id, _ = await said_with(talks, fake_claude, speech_bytes)
     await talks.end(rp_id)
@@ -1887,3 +1960,107 @@ async def test_hint_on_a_reply_with_a_say_line_is_refused(talks, engine, fake_cl
     assert fake_claude.hint_calls == []
     engine.store.save(_gone(rp, 1))  # a dropped sentence leaves Sohee chance as it was
     assert await talks.hint(rp.id, 0) == fake_claude.hint_value
+
+
+# --- the key chunks of the closing fixes (docs/superpowers/specs/2026-12-20-key-chunk-design.md 2) ------------------
+
+
+def _picks(items):
+    return ["went to the park", "ate two apples"][: len(items)]
+
+
+async def test_fix_lines_get_their_chunks(talks, engine, speech_bytes, fake_whisper, fake_claude):
+    rp_id = await talked(talks, fake_whisper, speech_bytes)
+    fake_claude.fix_items = [fix_item(0, 1), fix_item(1, 3)]
+    fake_claude.chunk_answer = _picks
+    body = await talks.end(rp_id)
+    assert fake_claude.chunk_calls == [[{"sentence": FIXED[0], "said": SAID[0]},
+                                        {"sentence": FIXED[1], "said": SAID[1]}]]  # one call, in order
+    assert [it["line"]["chunk"] for it in body["items"]] == ["went to the park", "ate two apples"]
+    assert [l.chunk for l in engine.load(rp_id).lines if l.kind == "fix"] == ["went to the park", "ate two apples"]
+
+
+async def test_fix_without_a_pick_has_no_chunk_key(talks, engine, speech_bytes, fake_whisper, fake_claude):
+    rp_id = await talked(talks, fake_whisper, speech_bytes)
+    fake_claude.fix_items = [fix_item(0, 1), fix_item(1, 3)]
+    fake_claude.chunk_answer = lambda items: ["went to the park", None]
+    body = await talks.end(rp_id)
+    assert body["items"][0]["line"]["chunk"] == "went to the park" and "chunk" not in body["items"][1]["line"]
+
+
+async def test_fix_chunk_failure_still_ends(talks, engine, speech_bytes, fake_whisper, fake_claude):
+    rp_id = await talked(talks, fake_whisper, speech_bytes)
+    fake_claude.fix_items = [fix_item(0, 1), fix_item(1, 3)]
+
+    def boom(items):
+        raise ClaudeUnavailable("down")
+
+    fake_claude.chunk_answer = boom
+    body = await talks.end(rp_id)
+    assert [it["line"]["text"] for it in body["items"]] == FIXED[:2]
+    assert all("chunk" not in it["line"] for it in body["items"])
+
+
+async def test_fix_chunk_late_is_dropped(talks, engine, speech_bytes, fake_whisper, fake_claude, monkeypatch):
+    monkeypatch.setattr("je_server.talk.FIX_EXTRA_WAIT", 0.05)
+    rp_id = await talked(talks, fake_whisper, speech_bytes)
+    fake_claude.fix_items = [fix_item(0, 1), fix_item(1, 3)]
+    fake_claude.chunk_answer = _picks
+    fake_claude.chunk_gate = asyncio.Event()  # never opened in time
+    body = await talks.end(rp_id)
+    assert all("chunk" not in it["line"] for it in body["items"])
+    fake_claude.chunk_gate.set()
+    await asyncio.sleep(0.05)
+    assert all(l.chunk is None for l in engine.load(rp_id).lines if l.kind == "fix")
+
+
+async def test_no_fixes_no_chunk_call(talks, speech_bytes, fake_whisper, fake_claude):
+    rp_id = await talked(talks, fake_whisper, speech_bytes)
+    fake_claude.fix_items = []
+    await talks.end(rp_id)
+    assert fake_claude.chunk_calls == []
+
+
+async def test_fix_chunk_call_starts_while_the_first_fix_sounds_are_made(talks, speech_bytes, fake_whisper, fake_claude,
+                                                                          fake_voice):
+    rp_id = await talked(talks, fake_whisper, speech_bytes)
+    fake_claude.fix_items = [fix_item(0, 1), fix_item(1, 3)]
+    fake_claude.chunk_answer = _picks
+    inner, release = fake_voice.say, asyncio.Event()
+
+    async def held(text, voice, lang, urgent, **kw):
+        if text == FIXED[0]:  # the first fix's model sound, made second
+            await release.wait()
+        return await inner(text, voice, lang, urgent, **kw)
+
+    fake_voice.say = held
+    ending = asyncio.create_task(talks.end(rp_id))
+    try:
+        await until(lambda: fake_claude.chunk_calls)  # asked while the voice is still blocked
+        assert not ending.done()
+    finally:
+        release.set()
+        await ending
+
+
+async def test_fix_chunk_task_is_cancelled_when_a_sound_fails_oddly(talks, speech_bytes, fake_whisper, fake_claude,
+                                                                     fake_voice):
+    rp_id = await talked(talks, fake_whisper, speech_bytes)
+    fake_claude.fix_items = [fix_item(0, 1), fix_item(1, 3)]
+    fake_claude.chunk_gate = asyncio.Event()  # the pick never comes
+    pending = []
+    loop = asyncio.get_running_loop()
+    loop.set_exception_handler(lambda _l, ctx: pending.append(ctx))
+
+    async def boom(*a, **kw):
+        await asyncio.sleep(0.01)  # the pick call has started by now
+        raise RuntimeError("not a VoiceError")
+
+    fake_voice.say = boom
+    before = {t for t in asyncio.all_tasks()}
+    with pytest.raises(RuntimeError):
+        await talks.end(rp_id)
+    await asyncio.sleep(0.05)
+    assert fake_claude.chunk_calls  # it was started
+    assert [t for t in asyncio.all_tasks() - before if not t.done()] == []  # and not left waiting
+    assert pending == []

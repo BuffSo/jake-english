@@ -480,6 +480,15 @@ test("savedBefore skips dropped lines", () => {
 const sayLine = { idx: 3, text: "I had a picnic.", parts: [{ text: "I had a picnic.", audio: key("d") }] };
 const sayE: TalkEvent = { type: "reply", idx: 2, kind: "reply", parts: replyParts, say: sayLine };
 
+test("a say sentence's chunk stays on the bubble's say, and a say without one is unchanged", () => {
+  const s0 = run(ready(), { type: "recordStart", heard: null }, { type: "recordStop" });
+  const withChunk = { ...sayLine, chunk: "had a picnic" };
+  const a = run(s0, ev(s0, heardE), ev(s0, { ...sayE, say: withChunk }));
+  expect((a.bubbles[2] as { say: unknown }).say).toEqual(withChunk);
+  const b = run(s0, ev(s0, heardE), ev(s0, sayE));
+  expect((b.bubbles[2] as { say: { chunk?: string } }).say.chunk).toBeUndefined();
+});
+
 test("a reply with a say sentence keeps it on the bubble and builds the text from the lead only", () => {
   const s0 = run(ready(), { type: "recordStart", heard: null }, { type: "recordStop" });
   let s = run(s0, ev(s0, heardE), ev(s0, { type: "text", delta: "Nice! Is it a big park? " }));

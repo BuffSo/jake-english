@@ -62,6 +62,11 @@ log = logging.getLogger("je_server")
 # logged per turn to set it again
 KOREAN_P = 0.98
 
+# how long Ryan's reply waits for the key chunk of his say-it sentence; a later one is dropped (key-chunk spec 2)
+SAY_WAIT = 1.5
+# the key chunks of the closing fixes are waited for this long more, after the first fix's two sounds are made
+FIX_EXTRA_WAIT = 1.0
+
 TALK_FRAME = Frame(title_ko="자유 대화", user_role_ko="나", ryan_role_ko="대화 상대", place_ko="자유 대화",
                    goal_ko="대본 없이 영어로 이야기하기")
 
@@ -403,15 +408,30 @@ class Talks:
                 # first and urgent (spec 7 「기다림」); the rest, and every line's notes, are made behind
                 first = lines[0]
                 made: dict = {}
+                # one quick call for all fixes, asked as the lines are made so it runs while the first sounds do
+                picking = asyncio.create_task(engine.claude.chunks(
+                    [{"sentence": line.text, "said": line.fix.said} for line in lines]))
                 try:
-                    why = await voice.say(first.fix.why_ko, "ryan", "korean", urgent=True)
-                    made["fix"] = first.fix.model_copy(update={"why_audio": why})
-                    made["audio"] = await voice.say(first.text, "ryan", "english", urgent=True)
-                    first_sound = time.perf_counter() - t0
-                except VoiceError:
-                    log.info("first fix sound failed")  # made again behind, with the rest
+                    try:
+                        why = await voice.say(first.fix.why_ko, "ryan", "korean", urgent=True)
+                        made["fix"] = first.fix.model_copy(update={"why_audio": why})
+                        made["audio"] = await voice.say(first.text, "ryan", "english", urgent=True)
+                        first_sound = time.perf_counter() - t0
+                    except VoiceError:
+                        log.info("first fix sound failed")  # made again behind, with the rest
+                    picks = await self._fix_chunks(picking, len(lines))
+                finally:
+                    if not picking.done():  # a sound failed oddly or this was cancelled: no orphan call left running
+                        picking.cancel()
+                    elif not picking.cancelled():
+                        picking.exception()  # seen, so a failed one is not reported as never retrieved
+                if picks[0] is not None:
+                    made["chunk"] = picks[0]
                 if made:
                     await engine.update_line(rp_id, first.idx, first.text, **made)
+                for line, pick in zip(lines[1:], picks[1:]):
+                    if pick is not None:
+                        await engine.update_line(rp_id, line.idx, line.text, chunk=pick)
                 for line in lines:
                     engine.schedule(rp_id, line.idx)
         # the record as it is now, also with nothing to fix: a hint kept while Claude picked counts (`_end_body`)
@@ -521,8 +541,9 @@ class Talks:
                 say = None
                 if found.say is not None:
                     say_parts = voiced(found.say)
+                    chunk = await self._say_chunk(found.say)
                     say = ScriptLine(idx=ryan + 1, speaker="user", text=found.say, kind="say", parts=say_parts,
-                                     audio=say_parts[0].audio)
+                                     audio=say_parts[0].audio, chunk=chunk)
                 async with engine.lock(rp_id):
                     rp = engine.store.load(rp_id)
                     if rp.lines[idx].dropped:
@@ -538,6 +559,8 @@ class Talks:
                 ev = {"type": "reply", "idx": ryan, "kind": "reply", "parts": [p.model_dump() for p in parts]}
                 if say is not None:  # else the keys are as before
                     ev["say"] = {"idx": say.idx, "text": say.text, "parts": [p.model_dump() for p in say.parts]}
+                    if say.chunk:
+                        ev["say"]["chunk"] = say.chunk
                 return ev
 
             # Ryan speaks from his first sentence while the rest is written (spec 4, 5: 2.8 s sooner than voicing
@@ -660,6 +683,37 @@ class Talks:
             yield piece
         if not got.strip():
             raise ClaudeUnavailable("empty")
+
+    async def _fix_chunks(self, task: asyncio.Task, n: int) -> list[str | None]:
+        """The key chunks of the closing fixes, in order, or `n` Nones: any failure or a wait over `FIX_EXTRA_WAIT` gives
+        none (a late task is cancelled, so nothing comes to the record later). Only times and counts are logged."""
+        t0 = time.perf_counter()
+        picks: list[str | None] = [None] * n
+        try:
+            got = await asyncio.wait_for(asyncio.shield(task), FIX_EXTRA_WAIT)
+            if len(got) == n:
+                picks = list(got)
+        except Exception:  # TimeoutError too
+            pass
+        if not task.done():
+            task.cancel()
+        elif not task.cancelled():
+            task.exception()  # seen, so a failed one is not reported as never retrieved
+        log.info("fix chunks found=%d of %d %.2f", sum(p is not None for p in picks), n, time.perf_counter() - t0)
+        return picks
+
+    async def _say_chunk(self, sentence: str) -> str | None:
+        """The key chunk of Ryan's say-it sentence, or None: any failure or a wait over `SAY_WAIT` gives none, and the
+        box comes as before. Only times and whether one was found are logged, never the sentence."""
+        t0 = time.perf_counter()
+        chunk = None
+        try:
+            got = await asyncio.wait_for(self.engine.claude.chunks([{"sentence": sentence, "said": None}]), SAY_WAIT)
+            chunk = got[0] if got else None
+        except Exception:  # TimeoutError too
+            pass
+        log.info("say chunk found=%s %.2f", chunk is not None, time.perf_counter() - t0)
+        return chunk
 
     async def _add(self, rp_id: str, line: ScriptLine, attempt: Attempt | None = None) -> None:
         """Adds a line, and my try on it, to the record as it is now."""
