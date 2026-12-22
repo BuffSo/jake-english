@@ -17,7 +17,7 @@ if TYPE_CHECKING:  # `claude` takes `clean_name` from here, and the engine takes
 log = logging.getLogger("je_server")
 
 KEY = re.compile(r"[0-9a-f]{64}")  # a sound key; only these are used as file names
-NAME_MAX = 30
+NAME_MAX = 30  # the app's too (`app/src/flow/talkHistory.ts`); contract/talk-name.json keeps the two in step
 NAME_INPUT_MAX = 4000
 _QUOTE_PAIRS = ("「」", '""', "''", "“”")
 # what a line takes to the kept record (spec 7): not what points at another line or belongs to the talk as it ran

@@ -4,7 +4,7 @@ import type { Roleplay, SavedItem, ScriptLine, TalkRow, TryRef } from "../api/ty
 import { dayKo } from "./review";
 import type { TalkBubble } from "./talk";
 
-const NAME_MAX = 30; // the Mac's `NAME_MAX` (spec 4)
+export const NAME_MAX = 30; // the Mac's `NAME_MAX` (spec 4); contract/talk-name.json keeps the two in step
 
 // Spec 5: the talk as it was on screen. Lines said again are gone, as are the corrected sentences (`historyFixes`)
 // and an old record's fixed `help` line; the sentence Ryan gave to say goes under the reply right before it.
