@@ -59,7 +59,7 @@ export function createRyanClip({ play, stop, fallback, onPhase }: Deps) {
     leave() {
       if (phase !== "still") finish();
     },
-    // the screen is gone and its player with it: calling the player now would throw
+    // the screen is gone, and the player is let go with it: only the timers are ours to stop
     dispose() {
       dropTimers();
       phase = "still";

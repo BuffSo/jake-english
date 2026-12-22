@@ -1,7 +1,7 @@
 // Ryan on the first screen: the still picture, and over it the video in which he says the greeting (spec
-// home-ryan-video). The picture is always drawn. The video is there from the start but transparent, and is seen only
-// while he talks, so neither its loading nor its end leaves a hole. When to show it and when to give up is
-// `flow/ryanClip`; this ties it to the player.
+// home-ryan-video). The picture is always drawn. The video is transparent until its first frame, so its loading leaves
+// no hole, and is taken away when it is over. When to show it and when to give up is `flow/ryanClip`; this ties it to
+// the player.
 import { useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useImperativeHandle, useState, type Ref } from "react";
@@ -27,27 +27,33 @@ type Props = Omit<VideoProps, "video"> & {
 };
 
 export function RyanClip({ still, video, label, style, onFallback, ref }: Props) {
+  // The video that is over. Its player goes with it: one left behind held the screen on after a broken video, and could
+  // be started again from outside the app (its media session, a headset's play button).
+  const [over, setOver] = useState<string>();
   return (
     <RyanFrame label={label} style={style}>
       <Image source={api.imageSource(still)} style={StyleSheet.absoluteFill} resizeMode="cover" />
       {/* key: one player and one run of the states per video */}
-      {video && <Talking key={video} video={video} onFallback={onFallback} ref={ref} />}
+      {video && video !== over && (
+        <Talking key={video} video={video} onFallback={onFallback} onOver={() => setOver(video)} ref={ref} />
+      )}
     </RyanFrame>
   );
 }
 
-function Talking({ video, onFallback, ref }: VideoProps) {
+function Talking({ video, onFallback, onOver, ref }: VideoProps & { onOver: () => void }) {
   const [phase, setPhase] = useState<ClipPhase>("waiting");
   const player = useVideoPlayer(api.videoSource(video), (p) => {
     p.loop = false;
     p.audioMixingMode = "mixWithOthers"; // like Ryan's sounds: another app's music goes on
+    p.keepScreenOnWhilePlaying = false; // on by default, from before the first play; the videos are a few seconds long
   });
   const [clip] = useState(() =>
     createRyanClip({
       play: () => player.play(),
       stop: () => player.pause(),
       fallback: onFallback,
-      onPhase: setPhase,
+      onPhase: (p) => (p === "still" ? onOver() : setPhase(p)),
     }),
   );
 
@@ -65,7 +71,7 @@ function Talking({ video, onFallback, ref }: VideoProps) {
     else clip.start();
     return () => {
       sub.remove();
-      clip.dispose(); // `useVideoPlayer` has let the player go, its sound with it
+      clip.dispose(); // `useVideoPlayer` lets the player go, its sound with it
     };
   }, [clip]);
   useImperativeHandle(ref, () => ({ leave: clip.leave }), [clip]);
