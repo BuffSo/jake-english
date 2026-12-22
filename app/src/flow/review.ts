@@ -13,6 +13,11 @@ export function dayKo(iso: string): string {
   return `${m}월 ${d}일`;
 }
 
+// 「12개」 above the saved list. The tab has no number (spec talk-history 1); an empty list has its own text instead
+export function savedCount(n: number | undefined): string | null {
+  return n ? `${n}개` : null;
+}
+
 // One row open at a time: tapping the open row closes it (spec review-practice 8)
 export function toggleRow(open: string | null, key: string): string | null {
   return open === key ? null : key;

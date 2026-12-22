@@ -71,3 +71,12 @@ describe("scrollToShow (spec review-practice 8)", () => {
     expect(scrollToShow({ y: 700, height: 800 }, view)).toBe(700);
   });
 });
+
+import { savedCount } from "./review";
+
+test("the count above the saved list, none for an empty or unknown list (spec talk-history 1)", () => {
+  expect(savedCount(12)).toBe("12개");
+  expect(savedCount(1)).toBe("1개");
+  expect(savedCount(0)).toBeNull();
+  expect(savedCount(undefined)).toBeNull();
+});
