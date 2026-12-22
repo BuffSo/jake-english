@@ -72,14 +72,17 @@ export const isLater = (later: Mark, vc: number, now: number) => withinDay(later
 export const autoDownload = (bad: Mark, vc: number, now: number) => !withinDay(bad, vc, now);
 
 // files of ours to remove from the update folder: every half download, and every apk but the one wanted that is
-// still newer than the installed app. Names that are not ours stay.
-export function staleFiles(names: string[], installed: number, keep: number | null): string[] {
+// still newer than the installed app. `keep` "newer" is for when the newest is not known (the Mac not reached): a
+// checked apk above the installed app may still be the one to install, so only installed and older ones go.
+// Names that are not ours stay.
+export function staleFiles(names: string[], installed: number, keep: number | "newer" | null): string[] {
   return names.filter((name) => {
     const m = OURS.exec(name);
     if (!m) return false;
     if (m[2]) return true;
     const vc = Number(m[1]);
-    return vc !== keep || vc <= installed;
+    if (vc <= installed) return true;
+    return keep !== "newer" && vc !== keep;
   });
 }
 

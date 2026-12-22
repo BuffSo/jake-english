@@ -99,6 +99,11 @@ describe("staleFiles", () => {
       "jake-english-9.apk.part",
     ]);
   });
+  test("not knowing the newest keeps every checked apk above the installed one", () => {
+    expect(
+      staleFiles(["jake-english-5.apk", "jake-english-6.apk.part", "jake-english-7.apk", "other.txt"], 5, "newer"),
+    ).toEqual(["jake-english-5.apk", "jake-english-6.apk.part"]);
+  });
   test("a kept file already installed goes", () => {
     expect(staleFiles(["jake-english-7.apk"], 7, 7)).toEqual(["jake-english-7.apk"]);
   });

@@ -65,7 +65,7 @@ export function createUpdater(deps: UpdateDeps): Updater {
     return running;
   }
 
-  async function removeStale(installed: number, keep: number | null) {
+  async function removeStale(installed: number, keep: number | "newer" | null) {
     for (const name of staleFiles(await deps.listFiles(), installed, keep)) {
       await deps.deleteFile(name).catch(() => {});
     }
@@ -106,7 +106,13 @@ export function createUpdater(deps: UpdateDeps): Updater {
     const memo = await deps.loadMemo();
     const installed = await deps.installed();
     const latest = await deps.latest();
-    if (!latest || latest.versionCode <= installed) {
+    if (!latest) {
+      // 404, the Mac not reached or a wrong shape (spec 「흐름」 1): end quietly. A checked apk above the installed
+      // app stays, and so does the band: leaving home wifi before Tailscale is up must not cost 22MB again.
+      await removeStale(installed, "newer");
+      return;
+    }
+    if (latest.versionCode <= installed) {
       await removeStale(installed, null);
       set(IDLE);
       return;

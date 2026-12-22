@@ -85,6 +85,17 @@ test("no latest: idle and half downloads removed", async () => {
   expect([...f.files.keys()]).toEqual(["other.txt"]);
 });
 
+test("no latest (Mac not reached) keeps a checked newer apk and the band", async () => {
+  const f = fake();
+  const u = createUpdater(f);
+  await u.check();
+  expect(u.phase()).toEqual({ kind: "ready", latest: NEW, tapped: false });
+  f.latestValue = null;
+  await u.check();
+  expect(u.phase()).toEqual({ kind: "ready", latest: NEW, tapped: false });
+  expect([...f.files.keys()]).toEqual([apkName(VC)]);
+});
+
 test("not newer: idle and the downloaded apk removed", async () => {
   const f = fake({ installedVc: VC });
   f.files.set(apkName(VC), { size: NEW.sizeBytes, md5: NEW.md5 });
