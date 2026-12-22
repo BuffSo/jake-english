@@ -114,6 +114,15 @@ test("recording source carries the token and the attempt number", () => {
   });
 });
 
+test("video source carries the token and is kept on the phone", () => {
+  const src = makeApi(URL, TOKEN, jest.fn() as never, noFile).videoSource("/videos/a.mp4?v=1");
+  expect(src).toEqual({
+    uri: `${URL}/videos/a.mp4?v=1`,
+    headers: { Authorization: `Bearer ${TOKEN}` },
+    useCaching: true,
+  });
+});
+
 test("attempt sends the shadow mode", async () => {
   const f = jest.fn(async () => streamOf(['{"type":"done","next":0,"issues":0}\n']));
   await makeApi(URL, TOKEN, f as never, noFile).attempt("a".repeat(12), 0, "file://x.m4a", "shadow", () => {});

@@ -197,6 +197,9 @@ export function makeApi(base: string, token: string, f: FetchLike, readFile: Rea
 
     audioSource: (key: string, rate: 0.6 | 0.8 | 1 = 1) => ({ uri: `${base}/audio/${key}?rate=${rate}`, headers: auth }),
     imageSource: (path: string) => ({ uri: base + path, headers: auth }),
+    // useCaching: kept on the phone, so only the first play of a video waits for the Mac (its address changes with
+    // the file)
+    videoSource: (path: string) => ({ uri: base + path, headers: auth, useCaching: true }),
     // the learner's own recording, streamed for replay and never saved on the phone
     recordingSource: (id: string, idx: number, n: number) => ({
       uri: `${base}/roleplays/${id}/lines/${idx}/attempts/${n}/recording`,
