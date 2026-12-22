@@ -1,5 +1,6 @@
 # 라이언의 섀도잉 한마디 설계
 
+> 상태: **첫 화면에서 뺌** (2026-12-22). 첫 화면은 인사와 질문만 둔다. 까닭과 바꾼 것은 `docs/superpowers/specs/2026-12-22-home-tip-removal-design.md`. 아래는 넣었을 때의 설계이고, 다시 넣을 때 문구 기준(1)과 「앱이 물을 때만 센다」(4)를 참고한다.
 > PRD 기능: 「첫 화면: 라이언이 묻는다」와 「첫 판: 말하기」의 「독려」(`docs/PRD.md`).
 > 앞선 스펙: `docs/superpowers/specs/2026-11-07-review-screens-design.md`(이하 「복습 화면 스펙」). 이 문서는 그 스펙을 함께 읽는다는 전제로 쓰고, 거기 있는 것은 되풀이하지 않는다.
 > 작성: 2026-11-08 (superpowers brainstorming, first-screen-buttons 카드)
