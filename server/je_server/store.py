@@ -154,7 +154,7 @@ class Store:
             if ID.match(d.name) and (d / "roleplay.json").exists():
                 try:
                     found.append(Roleplay.model_validate_json((d / "roleplay.json").read_text(encoding="utf-8")))
-                except ValueError:
+                except (ValueError, OSError):  # OSError: a file that cannot be opened is as unknown as a broken one
                     log.warning("unreadable roleplay %s", d.name)
                     ok = False
         return found, ok

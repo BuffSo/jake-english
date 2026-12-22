@@ -525,6 +525,26 @@ async def test_sounds_stay_when_a_record_cannot_be_read(engine, talks, fake_voic
     assert fake_voice.path("2" * 64).exists()
 
 
+async def test_sounds_stay_when_a_record_cannot_be_opened(engine, talks, fake_voice, monkeypatch):
+    """An OS error reading another record counts as unreadable: the delete still answers (final review minor 1)."""
+    from pathlib import Path
+
+    talk = said_and_fixed_talk(engine)
+    other = keep(engine, "00000000000b", "2026-12-21T10:00:00")
+    fake_voice.path("2" * 64).write_bytes(b"x")
+    read = Path.read_text
+
+    def refuse_other(self, *args, **kwargs):
+        if self.parent.name == other.id and not (engine.store.roleplays / talk.id).exists():
+            raise PermissionError(self)
+        return read(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", refuse_other)
+    out = await TalkHistory(engine, talks).delete(talk.id)
+    assert out == {"recordings": 0, "moved": 0} and not (engine.store.roleplays / talk.id).exists()
+    assert fake_voice.path("2" * 64).exists()
+
+
 async def test_a_failed_saved_write_leaves_the_talk_and_no_archive(engine, talks, monkeypatch):
     talk = said_and_fixed_talk(engine)
     recordings(engine, talk.id, "1-1.m4a")
