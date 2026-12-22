@@ -401,90 +401,11 @@ async def test_history_skips_asides(engine_with_rp, speech_bytes, fake_whisper):
     assert engine.history(rp, user_idx + 1)[-1] == ("user", rp.lines[user_idx].text)
 
 
-# --- Ryan's shadowing tip (spec ryan-shadowing-tip 2, 4) ---------------------------------------------------------
-
-
-def test_tip_comes_once_a_day_in_turn(engine):
-    from datetime import date
-
-    from je_server.phrases import TIPS
-
-    d1, d2 = date(2026, 11, 8), date(2026, 11, 9)
-    assert engine.home_tip(d1).text == TIPS[0]
-    assert engine.home_tip(d1) is None
-    assert engine.home_tip(d2).text == TIPS[1]
-
-
-def test_tip_wraps_after_the_last(engine):
-    from datetime import date
-
-    from je_server.phrases import TIPS
-
-    texts = [engine.home_tip(date(2026, 11, d)).text for d in range(1, 7)]
-    assert texts == [*TIPS, TIPS[0]]
-
-
-def test_tip_once_a_day_even_after_a_restart(engine_factory):
-    from datetime import date
-
-    from je_server.phrases import TIPS
-
-    day = date(2026, 11, 8)
-    assert engine_factory().home_tip(day).text == TIPS[0]
-    assert engine_factory().home_tip(day) is None
-    assert engine_factory().home_tip(date(2026, 11, 9)).text == TIPS[1]
-
-
-def test_unreadable_tip_file_starts_over(engine, tmp_path):
-    from datetime import date
-
-    from je_server.phrases import TIPS
-
-    (tmp_path / "data" / "tip.json").write_text("{not json", encoding="utf-8")
-    assert engine.home_tip(date(2026, 11, 8)).text == TIPS[0]
-
-
-def test_two_first_screens_at_once_take_the_tip_once(engine, monkeypatch):
-    # `/home` runs in a worker thread, so two can read tip.json before either writes it; the lock makes the read,
-    # the check and the write one step (todo 20261108_30 1). Without it both got the day's tip.
-    import threading
-    import time
-    from datetime import date
-
-    real = engine.store.load_tip
-
-    def slow_load():
-        got = real()
-        time.sleep(0.1)  # both threads have read before either writes
-        return got
-
-    monkeypatch.setattr(engine.store, "load_tip", slow_load)
-    day = date(2026, 11, 8)
-    got = []
-    threads = [threading.Thread(target=lambda: got.append(engine.home_tip(day))) for _ in range(2)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-    assert len(got) == 2  # a thread that raised would leave one answer and pass the count below
-    assert sum(said is not None for said in got) == 1
-    assert engine.store.load_tip() == ("2026-11-08", 1)
-
-
-def test_tip_is_ryans_korean_sound(engine, fake_voice):
-    from datetime import date
-
-    from je_server.phrases import TIPS
-
-    said = engine.home_tip(date(2026, 11, 8))
-    assert said.audio == fake_voice.key("ryan", "korean", TIPS[0])
-
-
-async def test_tips_are_made_ahead_and_checked(engine, fake_voice):
-    from je_server.phrases import TIPS
-
-    await engine.warm()
-    assert set(TIPS) <= set(fake_voice.checked)
+def test_no_shadowing_tip_is_made_ahead(engine):
+    # spec home-tip-removal: the first screen's tip is gone, so its five Korean lines are not made at start
+    texts = {text for text, _, _ in engine.fixed_sounds()}
+    assert not any("섀도잉" in t for t in texts)
+    assert not hasattr(engine, "home_tip")
 
 
 async def test_a_talk_is_not_copied(engine):
