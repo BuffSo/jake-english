@@ -1,10 +1,10 @@
 // A past free talk opened again from 「지난 대화」 (spec docs/superpowers/specs/2026-12-22-talk-history-design.md 4, 5,
 // 6). The talk as it was on screen, read from the Mac's record: Ryan's bubbles, the 「말해 볼 문장」 boxes and mine are
-// the live talk's (`useTalkBubbles`), with nothing to say into it (no 🎤, 「대화 끝내기」, 「↻ 다시 말하기」 or Sohee's
-// chance). Under them, the sentences Ryan corrected at the end. At the top the name with 「✎」 to rename it, and
-// 「지우기」, which deletes the talk on the Mac after the phone's own question. Each of Ryan's lines, the sentences to
-// say and the fixes have a 🎤 that follows along from there to the end; 「🎤 처음부터 따라 말하기」 does all of them
-// (spec 9).
+// the live talk's (`useTalkBubbles`), with nothing to say into it (no mic for talking, the talk's own recording mic;
+// no 「대화 끝내기」, 「↻ 다시 말하기」 or Sohee's chance). Under them, the sentences Ryan corrected at the end. At the
+// top the name with 「✎」 to rename it, and 「지우기」, which deletes the talk on the Mac after the phone's own question.
+// Each of Ryan's lines, the sentences to say and the fixes have a 🎤 that follows along from there to the end;
+// 「🎤 처음부터 따라 말하기」 does all of them (spec 9).
 import { Fragment, useEffect, useMemo, useRef, useState, type Dispatch } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
@@ -184,8 +184,9 @@ export function TalkHistoryScreen({ row, sounds, dispatch }: Props) {
     ]);
   }
 
-  // 「듣기」 of a fix whose sound the Mac could not make (spec 6): asked again on the tap (the Mac's own voice, no
-  // cost), played, and kept in the record so the next tap plays at once
+  // 「듣기」 of a fix whose sound the Mac could not make (spec 5): asked again on the tap, played, and kept in the record
+  // so the next tap plays at once. The sound is the Mac's voice, but if the line has no reading notes yet the Mac also
+  // makes them with Claude (rare, small cost)
   const [soundErrors, setSoundErrors] = useState<Record<number, string | null>>({});
   const soundGates = useRef(createGates<number>()).current;
   // the lines being asked for, to dim their 「듣기」 (the gate does not redraw)
@@ -214,7 +215,7 @@ export function TalkHistoryScreen({ row, sounds, dispatch }: Props) {
     });
   }
 
-  // 「라이언이 고쳐 준 문장」 (spec 5): what I said struck through, the fix with its chunk painted, 🔊 and ☆; no Korean
+  // 「라이언이 고쳐 준 문장」 (spec 5): what I said struck through, the fix with its chunk painted, 🔊, ☆ and 🎤; no Korean
   // explanation, the sentence is what is looked at again
   function fixBox(line: ScriptLine) {
     const tag = fixTag(line.idx);
