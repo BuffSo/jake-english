@@ -18,7 +18,7 @@ export type TalkPhase = "opening" | "ryan" | "ready" | "recording" | "waiting" |
 export type TalkBubble =
   | { kind: "ryan"; idx: number; text: string; parts: Said[]; heard: number | null; say: SayLine | null }
   | { kind: "help"; idx: number; text: string; audio: string | null }
-  | { kind: "me"; idx: number; text: string; rec: TryRef; korean: boolean };
+  | { kind: "me"; idx: number; text: string; rec: TryRef | null; korean: boolean }; // no rec: a past talk's turn without one
 
 export type TalkState = {
   phase: TalkPhase;

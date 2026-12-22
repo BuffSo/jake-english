@@ -247,3 +247,20 @@ test("Sohee chance calls use the talk hint routes", async () => {
     "GET /talks/x/lines/3/hint/three",
   ]);
 });
+
+test("past talks: the rows, a new name, and a delete", async () => {
+  const bodies = [{ items: [{ id: "a" }] }, { title: "연습" }, { recordings: 2, moved: 1 }];
+  let i = 0;
+  const f = jest.fn(async () => json(200, bodies[i++]));
+  const api = makeApi(URL, TOKEN, f as never, noFile);
+  expect(await api.talks()).toEqual([{ id: "a" }]);
+  expect(await api.renameTalk("a", "연습")).toEqual({ title: "연습" });
+  expect(await api.deleteTalk("a")).toEqual({ recordings: 2, moved: 1 });
+  const calls = f.mock.calls as unknown as [string, RequestInit][];
+  expect(calls.map(([url, init]) => [url, init.method, init.body])).toEqual([
+    [`${URL}/talks`, undefined, undefined],
+    [`${URL}/talks/a/title`, "POST", JSON.stringify({ title: "연습" })],
+    [`${URL}/talks/a`, "DELETE", undefined],
+  ]);
+  for (const [, init] of calls) expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
+});

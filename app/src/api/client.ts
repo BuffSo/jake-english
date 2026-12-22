@@ -17,6 +17,7 @@ import type {
   Summary,
   TalkEnd,
   TalkEvent,
+  TalkRow,
   ThreeLine,
 } from "./types";
 
@@ -164,6 +165,12 @@ export function makeApi(base: string, token: string, f: FetchLike, readFile: Rea
     },
     endTalk: (id: string, heard: number | null) =>
       post<TalkEnd>(`/talks/${id}/end${heard === null ? "" : `?heard=${heard}`}`, undefined, LONG),
+
+    // 「지난 대화」 (spec talk-history 2, 4, 6). The list waits while Ryan names the talks that have no name.
+    talks: async () => (await get<{ items: TalkRow[] }>("/talks")).items,
+    renameTalk: (id: string, title: string) => post<{ title: string }>(`/talks/${id}/title`, { title }),
+    deleteTalk: async (id: string) =>
+      (await (await request(`/talks/${id}`, { method: "DELETE" })).json()) as { recordings: number; moved: number },
 
     // 「다시 말하기」 (spec talk-resay 3): tell the Mac to drop my turn at `idx` and Ryan's reply to it
     dropTurn: (id: string, idx: number) => post<{ dropped: number }>(`/talks/${id}/lines/${idx}/drop`),

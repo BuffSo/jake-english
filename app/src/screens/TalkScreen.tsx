@@ -599,12 +599,12 @@ export function TalkScreen({ sounds, sohee, onHome }: Props) {
       <Named key={b.idx} part="mine">
         <Pressable onPress={() => toggleBubble(b.idx)} style={[styles.bubble, styles.user, opened && styles.userOpen]}>
           <Text style={styles.plainText}>{keepWords(b.text)}</Text>
-          {opened && (
+          {opened && b.rec && (
             <View style={styles.links}>
               <InRowButton
                 label="내 녹음"
                 playing={playingTag === recTag(b.rec)}
-                onPress={() => playRec(b.rec)}
+                onPress={() => b.rec && playRec(b.rec)}
                 dim={!listenOk}
                 textStyle={styles.link}
               />

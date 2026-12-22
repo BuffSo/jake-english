@@ -1,0 +1,61 @@
+// Past free talks (spec docs/superpowers/specs/2026-12-22-talk-history-design.md): a list row's text, the delete
+// question, and a kept record turned back into the talk screen's bubbles.
+import type { Roleplay, ScriptLine, TalkRow, TryRef } from "../api/types";
+import { dayKo } from "./review";
+import type { TalkBubble } from "./talk";
+
+const NAME_MAX = 30; // the Mac's `NAME_MAX` (spec 4)
+
+// Spec 5: the talk as it was on screen. Lines said again are gone, as are the corrected sentences (`historyFixes`)
+// and an old record's fixed `help` line; the sentence Ryan gave to say goes under the reply right before it.
+export function historyBubbles(rp: Roleplay): TalkBubble[] {
+  const lines = rp.lines.filter((l) => !l.dropped);
+  return lines.flatMap((line, i): TalkBubble[] => {
+    const { idx, text } = line;
+    if (line.kind === "reply") {
+      const next = lines[i + 1];
+      const say = next?.kind === "say" ? { idx: next.idx, text: next.text, parts: next.parts ?? [], chunk: next.chunk } : null;
+      return [{ kind: "ryan", idx, text, parts: line.parts ?? [], heard: line.heard_upto ?? null, say }];
+    }
+    if (line.kind === "turn" || line.kind === "ask") {
+      return [{ kind: "me", idx, text, rec: turnRec(rp, idx), korean: line.kind === "ask" }];
+    }
+    return [];
+  });
+}
+
+// what I said on that turn: the last try made inside the talk, not a later practice of the line; null when none
+function turnRec(rp: Roleplay, idx: number): TryRef | null {
+  const last = [...(rp.attempts[String(idx)] ?? [])].reverse().find((a) => a.mode === "turn");
+  return last ? { rp_id: rp.id, idx, n: last.n } : null;
+}
+
+// 「라이언이 고쳐 준 문장」, in the order of the talk (spec 5)
+export function historyFixes(rp: Roleplay): ScriptLine[] {
+  return rp.lines.filter((l) => l.kind === "fix" && !l.dropped).sort((a, b) => a.idx - b.idx);
+}
+
+// what I first said stands in for a talk that has no name yet (spec 2)
+export function rowTitle(row: TalkRow): string {
+  return row.title ?? `“${row.first}”`;
+}
+
+// 「12월 22일 오후 12:59 · 10번 말함」 (spec 2); `created` is the Mac's local time, read as written
+export function rowWhen(row: Pick<TalkRow, "created" | "turns">): string {
+  const [h, m] = row.created.slice(11, 16).split(":");
+  const hour = Number(h);
+  return `${dayKo(row.created)} ${hour < 12 ? "오전" : "오후"} ${hour % 12 || 12}:${m} · ${row.turns}번 말함`;
+}
+
+// The name to send, or null when 「저장」 is off (spec 4). Counted by character, as the Mac counts.
+export function nameToSave(text: string): string | null {
+  const name = text.trim();
+  const size = [...name].length;
+  return size >= 1 && size <= NAME_MAX ? name : null;
+}
+
+// the words of 「이 대화를 지울까요?」 (spec 6)
+export function deleteNotice(row: Pick<TalkRow, "recordings" | "saved">): string {
+  const gone = `맥에 남은 이 대화와 내 녹음 ${row.recordings}개가 지워져요. 되돌릴 수 없어요.`;
+  return row.saved > 0 ? `${gone}\n이 대화에서 모아 둔 문장 ${row.saved}개는 남아요.` : gone;
+}
