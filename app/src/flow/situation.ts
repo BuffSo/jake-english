@@ -4,7 +4,8 @@ import type { Home, Topic } from "../api/types";
 import { keepWords } from "../ui/keepWords";
 
 // confirm: Jake has suggested a situation and waits for 「이걸로 할게요」 or 「다른 걸로요」 (2026-11-06, user).
-// askRecommend: Ryan's 「Do you want Jake to suggest one?」, asked only when the learner said 「모르겠어」 while describing.
+// askRecommend: Ryan's 「Do you want Jake to suggest one?」, asked only when the learner said 「모르겠어」 or
+// 「I don't know」 while describing.
 export type SituationStep = "topic" | "how" | "list" | "describe" | "askRecommend" | "working" | "confirm";
 // the step the situation was picked from: where back from a wait or Jake's suggestion goes, and where back from
 // the roleplay's end screen comes to (spec 2, 6; mid-way back goes to the topics, spec resume-roleplay 5)
@@ -84,6 +85,28 @@ export function lineFor(step: SituationStep): keyof Home["lines"] | null {
     askRecommend: "ask_recommend",
   };
   return lines[step] ?? null;
+}
+
+// Whether what the learner said or typed for the situation asks for a suggestion instead: 「모르겠어」, 「추천해 줘」, or
+// the same in English, since Ryan asks in English (spec ryan-questions-english). An English sentence counts only as a
+// whole: 「I don't know the way to the station」 and 「Ask a waiter to recommend a wine」 are situations.
+const FILLER = "(?:(?:um+|uh+|hm+|well|sorry) )*";
+const WANTS_RECOMMEND_EN = new RegExp(
+  `^${FILLER}(?:` +
+    "i (?:dont|do not) (?:really )?know(?: what to (?:say|do|pick|choose))?(?: yet)?|" +
+    "(?:i ?am |im )?not (?:really )?sure(?: yet)?|(?:i have )?no idea|" +
+    "(?:(?:can|could|would) you |please )?(?:recommend|suggest)(?: me)?(?: one| something| a situation)?(?: for me)?(?: please)?" +
+    ")$",
+);
+export function wantsRecommend(text: string): boolean {
+  if (/모르겠|추천/.test(text)) return true;
+  if (/[가-힣]/.test(text)) return false; // the English part of a Korean sentence is not the whole answer
+  const sentences = text
+    .toLowerCase()
+    .split(/[.!?\n]+/)
+    .map((s) => s.replace(/[^a-z ]/g, "").replace(/ +/g, " ").trim())
+    .filter(Boolean);
+  return sentences.length > 0 && sentences.every((s) => WANTS_RECOMMEND_EN.test(s));
 }
 
 // Back at the topics, the suggestions turned down are forgotten: they belonged to the topic left behind.

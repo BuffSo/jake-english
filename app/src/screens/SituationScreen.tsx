@@ -22,6 +22,7 @@ import {
   resumeOnBack,
   startStep,
   topicsOf,
+  wantsRecommend,
   type HowChoice,
   type Origin,
   type SituationStart,
@@ -55,8 +56,6 @@ type Props = {
   onBack: () => void;
 };
 type Choice = { situation: string } | { pick: string };
-
-const WANTS_RECOMMEND = /모르겠|추천/;
 
 // The situation screen: the topic first, then how to pick the situation (spec situation-topics 2). The steps and
 // what back does are in flow/situation.ts.
@@ -246,7 +245,7 @@ export function SituationScreen({ sounds, home, start, onCreated, onResume, onBa
 
   function startDescribed() {
     const t = text.trim();
-    if (!t || WANTS_RECOMMEND.test(t)) go("askRecommend");
+    if (!t || wantsRecommend(t)) go("askRecommend");
     else create({ situation: t });
   }
 
@@ -278,7 +277,7 @@ export function SituationScreen({ sounds, home, start, onCreated, onResume, onBa
       const said = await api.transcribe(uri);
       if (my !== gen.current) return;
       setText(said);
-      if (WANTS_RECOMMEND.test(said)) go("askRecommend");
+      if (wantsRecommend(said)) go("askRecommend");
       else toStep("describe");
     } catch (e) {
       if (my !== gen.current) return;

@@ -1,6 +1,6 @@
 import type { Topic } from "../api/types";
 import { keepWords } from "../ui/keepWords";
-import { backFrom, clearsTurnedDown, HOW_LABEL, howChoices, lineFor, placeholderOf, resumeFrom, startStep, topicsOf, canStart, resumeOnBack } from "./situation";
+import { backFrom, clearsTurnedDown, HOW_LABEL, howChoices, lineFor, placeholderOf, resumeFrom, startStep, topicsOf, canStart, resumeOnBack, wantsRecommend } from "./situation";
 
 const usa: Topic = { id: "usa", name_ko: "미국 여행하기", placeholder_ko: "예", picks: [{ id: "u-hotel-checkin", title_ko: "뉴욕 호텔 체크인" }] };
 const other: Topic = { id: "other", name_ko: "그 밖의 상황", placeholder_ko: "예", picks: [] };
@@ -118,4 +118,21 @@ test("the input box example keeps Korean words whole", () => {
   expect(placeholderOf(korea)).toBe(keepWords(korea.placeholder_ko));
   expect(placeholderOf(korea)).not.toBe(korea.placeholder_ko);
   expect(placeholderOf(null)).toBeUndefined();
+});
+
+// Ryan asks for the situation in English, so an answer in English is as likely as 「모르겠어」 (spec
+// ryan-questions-english)
+test.each([
+  "모르겠어", "추천해 줘", "I don't know.", "I don’t know", "i dont know", "Um, I'm not sure.", "No idea", "I have no idea!",
+  "I don't know what to say.", "Can you recommend one?", "Please suggest one.", "I'm not sure. Can you suggest something?",
+])("「%s」 asks for a suggestion", (said) => {
+  expect(wantsRecommend(said)).toBe(true);
+});
+
+test.each([
+  "", "I don't know the way to the station", "Ask a waiter to recommend a wine", "I'm not sure my order is right",
+  "Ordering coffee. I don't know the menu.", "길에서 외국인이 지하철역을 물어보는 상황",
+  "「I don't know」라고 말하는 상황",
+])("「%s」 is taken as it is", (said) => {
+  expect(wantsRecommend(said)).toBe(false);
 });
