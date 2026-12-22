@@ -6,7 +6,7 @@ from je_server.engine import Engine
 from je_server.models import Attempt, Fix, Hint, Said, Saved, ScriptLine
 from je_server.review import sentence_key
 from je_server.talk_history import (NAME_INPUT_MAX, archive_of, clean_name, listed, mine, name_input, row, saved_on,
-                                    sound_keys)
+                                    sound_keys, typed_name)
 
 pytestmark = pytest.mark.anyio
 
@@ -98,9 +98,23 @@ def test_name_input_is_cut_at_4000():
 def test_clean_name():
     assert clean_name("  「주말 등산 이야기」. ") == "주말 등산 이야기"
     assert clean_name('“주말 등산 이야기.”') == "주말 등산 이야기"
+    assert clean_name("“주말 이야기”.") == "주말 이야기"
     assert clean_name("'Mr. Kim 만난 이야기'") == "Mr. Kim 만난 이야기"
+    assert clean_name("주말\n이야기") == "주말 이야기" and clean_name(" 주말  \t 이야기. ") == "주말 이야기"
     assert clean_name("   ") is None and clean_name("「」.") is None
     assert clean_name("가" * 31) is None and clean_name("가" * 30) == "가" * 30
+
+
+def test_clean_name_keeps_quotes_that_belong_to_the_name():
+    for name in ("「안녕」 인사 연습", "인사말 \"hello\"", "「안녕」과 「잘 가」"):
+        assert clean_name(name) == name
+
+
+def test_typed_name_is_only_trimmed():
+    assert typed_name("  「안녕」 인사 연습. ") == "「안녕」 인사 연습."
+    assert typed_name("「주말 이야기」") == "「주말 이야기」"
+    assert typed_name("   ") is None and typed_name("가" * 31) is None
+    assert typed_name(" " + "가" * 30 + " ") == "가" * 30
 
 
 def test_saved_on_takes_its_own_line_else_the_first_with_the_sentence():

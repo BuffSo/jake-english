@@ -10,7 +10,7 @@ from .review import line_of
 KEY = re.compile(r"[0-9a-f]{64}")  # a sound key; only these are used as file names
 NAME_MAX = 30
 NAME_INPUT_MAX = 4000
-_QUOTES = "「」\"'“”"
+_QUOTE_PAIRS = ("「」", '""', "''", "“”")
 # what a line takes to the kept record (spec 7): not what points at another line or belongs to the talk as it ran
 _KEPT_FIELDS = ("speaker", "text", "kind", "three", "audio", "ko", "ko_audio", "parts", "chunk")
 
@@ -39,13 +39,30 @@ def name_input(rp: Roleplay) -> str:
     return "\n".join(lines)[:NAME_INPUT_MAX]
 
 
+def _sized(name: str) -> str | None:
+    return name if 1 <= len(name) <= NAME_MAX else None
+
+
+def typed_name(text: str) -> str | None:
+    """A name I typed: only trimmed (spec 4); None when nothing or more than `NAME_MAX` is left."""
+    return _sized(text.strip())
+
+
+def _wrapped(text: str) -> bool:
+    """One pair of quotes around the whole name, not quotes of its own at either end (「안녕」 인사 연습)."""
+    inner = text[1:-1]
+    return any(len(text) >= 2 and text[0] == o and text[-1] == c and o not in inner and c not in inner
+               for o, c in _QUOTE_PAIRS)
+
+
 def clean_name(text: str) -> str | None:
-    """A name without the quotes and the period around it; None when nothing or more than `NAME_MAX` is left."""
-    before = None
-    while text != before:  # the period may sit inside the quotes or after them
-        before = text
-        text = text.strip().strip(_QUOTES).rstrip(".")
-    return text if 1 <= len(text) <= NAME_MAX else None
+    """Claude's answer as a name: on one line, without quotes around the whole of it or a last period."""
+    name = " ".join(text.split())
+    if name.endswith(".") and _wrapped(name[:-1]):  # the period after the closing quote
+        name = name[:-1]
+    if _wrapped(name):
+        name = name[1:-1].strip()
+    return _sized(name.removesuffix(".").strip())
 
 
 def saved_on(rp: Roleplay, items: list[Saved]) -> list[tuple[Saved, ScriptLine]]:
