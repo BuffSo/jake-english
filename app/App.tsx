@@ -1,7 +1,7 @@
 import { setAudioModeAsync } from "expo-audio";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useReducer, useState } from "react";
-import { StyleSheet, Text } from "react-native";
+import { AppState, StyleSheet, Text } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import type { Home } from "./src/api/types";
@@ -21,6 +21,7 @@ import { Preload } from "./src/ui/Preload";
 import { subtitlePref } from "./src/ui/subtitlePref";
 import { ThinkingFaces } from "./src/ui/ThinkingFace";
 import { colors } from "./src/ui/theme";
+import { updater } from "./src/update";
 import { SavedProvider } from "./src/ui/useSaved";
 
 export default function App() {
@@ -38,6 +39,17 @@ export default function App() {
     // the free talk's remembered subtitle choice (spec talk-subtitle-remember); Ryan's first bubble waits for the Mac,
     // so it is read by then, and a bubble that comes sooner is hidden
     void subtitlePref.load();
+  }, []);
+
+  // a newer app version on the Mac (spec app-auto-update): asked at every start, and on coming back to the front
+  // after 30 minutes. Not in a development build, which the Mac's release would replace.
+  useEffect(() => {
+    if (__DEV__) return;
+    void updater.check();
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") updater.onActive();
+    });
+    return () => sub.remove();
   }, []);
 
   let screen;

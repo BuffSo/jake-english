@@ -1,5 +1,6 @@
 // Talks to the Mac server. Every request carries the token. Fetch and file reading are passed in so the
 // tests need no native modules; src/api/index.ts wires in expo/fetch and expo-file-system.
+import { parseLatest } from "../update/logic";
 import { NdjsonSplitter } from "./ndjson";
 import type {
   AttemptEvent,
@@ -13,6 +14,7 @@ import type {
   Said,
   Hint,
   HintFull,
+  Latest,
   SavedItem,
   Summary,
   TalkEnd,
@@ -181,6 +183,18 @@ export function makeApi(base: string, token: string, f: FetchLike, readFile: Rea
     showFull: (id: string, idx: number) => post<HintFull>(`/talks/${id}/lines/${idx}/hint/full`, undefined, LONG),
     getHintSound: (id: string, idx: number, n: number) => get<{ audio: string }>(`/talks/${id}/lines/${idx}/hint/sounds/${n}`),
     getHintThree: (id: string, idx: number) => get<ThreeLine>(`/talks/${id}/lines/${idx}/hint/three`, LONG),
+
+    // the newest app version on the Mac (spec app-auto-update); null on an older server (404), offline or a wrong
+    // shape, so the app stays quiet
+    async latestApp(): Promise<Latest | null> {
+      try {
+        return parseLatest(await get<unknown>("/app-update/latest"));
+      } catch {
+        return null;
+      }
+    },
+    apkUrl: (vc: number) => `${base}/app-update/apk/${vc}`,
+    authHeaders: auth,
 
     audioSource: (key: string, rate: 0.6 | 0.8 | 1 = 1) => ({ uri: `${base}/audio/${key}?rate=${rate}`, headers: auth }),
     imageSource: (path: string) => ({ uri: base + path, headers: auth }),
