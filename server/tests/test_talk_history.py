@@ -21,3 +21,11 @@ async def test_a_kept_record_sends_no_lines_around(engine, fake_claude):
     call = fake_claude.interpret_calls[-1]
     assert call["before"] is None and call["after"] is None
     assert Engine.context(rp, 1) == f"장소: {rp.frame.place_ko}. "
+
+
+async def test_a_missed_try_on_a_kept_record_sends_no_history(engine, fake_claude, fake_whisper, speech_bytes):
+    rp = talk_example().model_copy(update={"id": "0123456789ab", "kept": True})
+    engine.store.save(rp)
+    fake_whisper.text = "What does this mean?"
+    [_ async for _ in engine.attempt(rp.id, 5, speech_bytes, "practice")]
+    assert fake_claude.aside_calls[-1]["history"] == []

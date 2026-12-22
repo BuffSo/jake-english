@@ -603,7 +603,8 @@ class Engine:
             kept = ([tries[last]] if last is not None else []) + tries[0 if last is None else last + 1:][-ASIDES_KEPT:]
             # a fix line is said in place of the turn it fixes, so the talk goes up to that turn (spec free-talk-design
             # 8 「앞 대사」); a free talk is Ryan's English replies and my English turns, as Claude was given them
-            went = self.history(rp, line.fix.of if line.fix is not None else idx)
+            # none for a kept record: the lines before are other saved sentences, not this talk (spec talk-history 7)
+            went = [] if rp.kept else self.history(rp, line.fix.of if line.fix is not None else idx)
             if rp.kind == "talk":
                 went = [(who, said_as) for (who, said_as), l in zip(went, rp.lines)
                         if l.kind in ("reply", "turn") and not l.dropped]
