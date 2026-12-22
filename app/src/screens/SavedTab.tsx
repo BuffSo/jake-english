@@ -7,7 +7,7 @@ import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import { api } from "../api";
 import type { Roleplay, SavedItem } from "../api/types";
 import { createGate } from "../flow/gate";
-import { dayKo } from "../flow/review";
+import { dayKo, savedCount } from "../flow/review";
 import type { Action } from "../flow/state";
 import { Button } from "../ui/Button";
 import { InRowButton } from "../ui/InRowButton";
@@ -32,6 +32,7 @@ export function SavedTab({ dispatch }: { dispatch: Dispatch<Action> }) {
     [],
   );
   const items = saved.items();
+  const count = savedCount(items?.length);
 
   // the lines come from their own roleplays, each asked for once (spec review-practice 7)
   const start = (chosen: SavedItem[]) =>
@@ -84,6 +85,7 @@ export function SavedTab({ dispatch }: { dispatch: Dispatch<Action> }) {
         {items?.length === 0 && (
           <Text style={[common.sub, styles.empty]}>{keepWords("아직 모아 둔 문장이 없어요. 대화나 연습에서 ☆를 누르면 여기에 모여요.")}</Text>
         )}
+        {count && <Text style={styles.count}>{count}</Text>}
         {items?.map((i) => (
           <ListCard key={i.key} onPress={() => start([i])} chevron={false}>
             <View style={styles.top}>
@@ -120,6 +122,7 @@ export function SavedTab({ dispatch }: { dispatch: Dispatch<Action> }) {
 const styles = StyleSheet.create({
   wrap: { flex: 1 },
   scroll: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
+  count: { fontSize: 13, color: colors.weak, marginBottom: 6 },
   top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   tag: { fontSize: 13, color: colors.sub, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4, overflow: "hidden" },
   ryan: { backgroundColor: colors.ryanTag },

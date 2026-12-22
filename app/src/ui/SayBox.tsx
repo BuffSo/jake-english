@@ -1,7 +1,8 @@
 // The 「말해 볼 문장」 box under Ryan's bubble in the free talk (spec talk-say-it 3): the sentence he gave me to say, on my
 // side. On my turn it looks like the roleplay's 「내 대사」 (my blue, a blue border) with its buttons out: 🔊 (his English
-// model), 「읽는 법 보기」 (the three lines in the sentence's place) and ☆. Once I have spoken it stays in the talk smaller
-// and without the border, and a tap opens its buttons (`sayBoxLook`). No interpretation: the meaning is what I asked.
+// model), 「읽는 법 보기」 (the three lines in the sentence's place) and ☆; in a past talk opened again also 🎤. Once I
+// have spoken it stays in the talk smaller and without the border, and a tap opens its buttons (`sayBoxLook`). No
+// interpretation: the meaning is what I asked.
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { SayLine, ThreeLine } from "../api/types";
@@ -25,9 +26,10 @@ type Props = {
   listenOk: boolean; // a 🔊 may play now (my turn); the button only dims otherwise
   onListen: () => void;
   star: { saved: boolean; busy?: boolean; onPress: () => void };
+  onPractise?: () => void; // 🎤: follow along from this sentence (spec talk-history 9); none in the live talk
 };
 
-export function SayBox({ say, current, open, onToggle, three, notesOpen, onNotes, playing, listenOk, onListen, star }: Props) {
+export function SayBox({ say, current, open, onToggle, three, notesOpen, onNotes, playing, listenOk, onListen, star, onPractise }: Props) {
   const look = sayBoxLook({ current, open, three, notesOpen, saved: star.saved });
   const body = (
     <>
@@ -49,6 +51,7 @@ export function SayBox({ say, current, open, onToggle, three, notesOpen, onNotes
             <Text style={styles.link}>{look.notes === "closed" ? "읽는 법 보기 ›" : "읽는 법 접기"}</Text>
           </Pressable>
           <StarButton saved={star.saved} onPress={star.onPress} busy={star.busy} />
+          {onPractise && <InRowButton label="🎤" onPress={onPractise} textStyle={styles.link} />}
         </View>
       )}
     </>

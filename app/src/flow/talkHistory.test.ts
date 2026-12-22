@@ -1,6 +1,8 @@
+import { ApiError } from "../api/client";
 import type { Roleplay, SavedItem, ScriptLine, TalkRow } from "../api/types";
 import talk from "../../../contract/talk.json";
-import { deleteNotice, historyBubbles, historyFixes, nameToSave, rowTitle, rowWhen, savedOnTalk } from "./talkHistory";
+import { OFFLINE } from "./state";
+import { deleteFailure, deleteNotice, freshRow, historyBubbles, historyFixes, nameToSave, orderFrom, practiceOrder, rowTitle, rowWhen, savedOnTalk, withName } from "./talkHistory";
 
 const rp = talk as unknown as Roleplay;
 const line = (idx: number, over: Partial<ScriptLine>): ScriptLine => ({
@@ -55,6 +57,39 @@ test("the corrected sentences, in line order, without dropped ones", () => {
   expect(fixes.map((l) => l.idx)).toEqual([1, 2]);
 });
 
+// spec talk-history 9
+test("practiceOrder goes Ryan, his sentence to say, then the fixes", () => {
+  const opened = withLines([
+    line(0, { kind: "reply" }),
+    line(1, { speaker: "user", kind: "turn" }),
+    line(2, { kind: "reply" }),
+    line(3, { speaker: "user", kind: "say" }),
+    line(4, { speaker: "user", kind: "turn" }),
+    line(5, { speaker: "user", kind: "fix" }),
+    line(6, { speaker: "user", kind: "fix" }),
+  ]);
+  expect(practiceOrder(historyBubbles(opened), historyFixes(opened))).toEqual([0, 2, 3, 5, 6]);
+});
+
+test("practiceOrder leaves out what the talk does not show", () => {
+  const opened = withLines([
+    line(0, { kind: "reply" }),
+    line(1, { speaker: "user", kind: "turn", dropped: true }),
+    line(2, { kind: "reply", dropped: true }),
+    line(3, { speaker: "user", kind: "say", dropped: true }), // the Mac drops it with its reply
+    line(4, { speaker: "user", kind: "ask" }),
+    line(5, { kind: "help" }), // an old record's fixed line
+    line(6, { kind: "reply" }),
+    line(7, { speaker: "user", kind: "fix", dropped: true }),
+  ]);
+  expect(practiceOrder(historyBubbles(opened), historyFixes(opened))).toEqual([0, 6]);
+});
+
+test("orderFrom starts at the line tapped", () => {
+  expect(orderFrom([0, 2, 3, 5], 3)).toEqual([3, 5]);
+  expect(orderFrom([0, 2], 9)).toEqual([]);
+});
+
 const row: TalkRow = {
   id: "a1b2c3d4e5f6",
   title: "연습",
@@ -93,9 +128,27 @@ test("the saved count of the delete notice is what the phone has now", () => {
   expect(savedOnTalk({ ...row, saved: 2 }, null)).toBe(2); // no saved list on the phone yet: the list's value
 });
 
+// the counts of the delete question move while the talk is practised, so the row is asked for again (spec talk-history 6, 9)
+test("freshRow takes the Mac's row of now, else the list's", () => {
+  expect(freshRow(row, { ...row, title: "새 이름", recordings: 11, saved: 3 })).toEqual({ ...row, title: "새 이름", recordings: 11, saved: 3 });
+  expect(freshRow(row, null)).toBe(row);
+});
+
+// the practice screen shows the record's name, which a ✎ on the opened talk does not change (spec talk-history 4, 9)
+test("withName puts the name on screen into the record that is practised", () => {
+  expect(withName({ ...rp, name: "옛 이름" }, "새 이름").name).toBe("새 이름");
+  expect(withName(rp, null)).toBe(rp);
+});
+
 test("delete notice", () => {
   expect(deleteNotice({ recordings: 3, saved: 0 })).toBe("맥에 남은 이 대화와 내 녹음 3개가 지워져요. 되돌릴 수 없어요.");
   expect(deleteNotice({ recordings: 3, saved: 2 })).toBe(
     "맥에 남은 이 대화와 내 녹음 3개가 지워져요. 되돌릴 수 없어요.\n이 대화에서 모아 둔 문장 2개는 남아요.",
   );
+});
+
+test("deleteFailure", () => {
+  expect(deleteFailure(new ApiError("not_found", undefined, 404))).toBe("gone");
+  expect(deleteFailure(new ApiError("unknown", undefined, 409))).toBe("맥이 아직 이 대화를 정리하고 있어요. 잠시 뒤에 다시 지워 주세요.");
+  expect(deleteFailure(new ApiError("offline"))).toBe(OFFLINE);
 });

@@ -345,15 +345,19 @@ class Talks:
     def check_open(self, rp_id: str) -> Roleplay:
         """The talk, when it can take a turn now. NotFound: no such free talk. TalkEnded: it was ended. TalkBusy: a turn
         is running and Ryan's line is not saved yet, or the talk is being ended (a turn then would take the line number
-        of the first fix line)."""
+        of the first fix line). The sentences kept from a deleted talk are not a talk to go on with."""
         rp = self.engine.load(rp_id)
-        if rp.kind != "talk":
+        if rp.kind != "talk" or rp.kept:
             raise NotFound(rp_id)
         if any(line.kind == "fix" for line in rp.lines):
             raise TalkEnded(rp_id)
         if rp_id in self.turning or self._ending(rp_id) is not None:
             raise TalkBusy(rp_id)
         return rp
+
+    def busy(self, rp_id: str) -> bool:
+        """Whether a turn of the talk is running, Ryan's reply is still being made, or the talk is being ended."""
+        return rp_id in self.turning or rp_id in self.running or self._ending(rp_id) is not None
 
     def _ending(self, rp_id: str) -> asyncio.Task | None:
         task = self.ending.get(rp_id)
@@ -365,7 +369,7 @@ class Talks:
         without Claude; two at once share one Claude call. NotFound: no such free talk. TalkBusy: a turn is running.
         ClaudeUnavailable: Claude could not pick the fixes; nothing is kept and the next end asks again."""
         rp = self.engine.load(rp_id)
-        if rp.kind != "talk":
+        if rp.kind != "talk" or rp.kept:
             raise NotFound(rp_id)  # an ended talk is not refused, unlike `check_open`: it answers with its fixes
         if rp_id in self.turning:
             raise TalkBusy(rp_id)

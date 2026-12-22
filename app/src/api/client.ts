@@ -170,6 +170,7 @@ export function makeApi(base: string, token: string, f: FetchLike, readFile: Rea
 
     // 「지난 대화」 (spec talk-history 2, 4, 6). The list waits while Ryan names the talks that have no name.
     talks: async () => (await get<{ items: TalkRow[] }>("/talks")).items,
+    talk: (id: string) => get<TalkRow>(`/talks/${id}`), // one row, not named by the Mac
     renameTalk: (id: string, title: string) => post<{ title: string }>(`/talks/${id}/title`, { title }),
     deleteTalk: async (id: string) =>
       (await (await request(`/talks/${id}`, { method: "DELETE" })).json()) as { recordings: number; moved: number },

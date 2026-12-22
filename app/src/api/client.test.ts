@@ -265,6 +265,15 @@ test("past talks: the rows, a new name, and a delete", async () => {
   for (const [, init] of calls) expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
 });
 
+test("past talks: one row by itself", async () => {
+  const f = jest.fn(async () => json(200, { id: "0123456789ab", title: null }));
+  const api = makeApi(URL, TOKEN, f as never, noFile);
+  expect(await api.talk("0123456789ab")).toEqual({ id: "0123456789ab", title: null });
+  const [url, init] = (f.mock.calls as unknown as [string, RequestInit][])[0];
+  expect([url, init.method]).toEqual([`${URL}/talks/0123456789ab`, undefined]);
+  expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
+});
+
 describe("app update (spec app-auto-update)", () => {
   const latest = require("../../../contract/app-latest.json");
 

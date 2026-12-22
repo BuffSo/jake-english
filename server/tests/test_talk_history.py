@@ -588,6 +588,37 @@ async def test_a_talk_still_running_is_not_deleted(engine, talks):
     assert (await h.delete(talk.id))["recordings"] == 0  # once the end is over
 
 
+async def test_a_talk_with_a_practice_running_is_not_deleted(engine, talks):
+    from je_server.talk import TalkBusy
+
+    talk = said_and_fixed_talk(engine)
+    h = TalkHistory(engine, talks)
+    engine.attempting[talk.id] = 1
+    with pytest.raises(TalkBusy):
+        await h.delete(talk.id)
+    assert engine.store.load(talk.id) == talk
+    del engine.attempting[talk.id]
+    assert (await h.delete(talk.id))["recordings"] == 0
+
+
+async def test_a_practice_holds_the_talk_until_its_stream_ends(engine, fake_whisper, speech_bytes):
+    talk = said_and_fixed_talk(engine)
+    fake_whisper.text = "Nice. Where did you go?"
+    events = engine.attempt(talk.id, 2, speech_bytes, "shadow")
+    assert (await events.__anext__())["type"] == "heard"
+    assert engine.attempting == {talk.id: 1}
+    await events.aclose()
+    assert talk.id not in engine.attempting
+
+
+async def test_a_practice_after_delete_makes_no_folder(engine, talks, speech_bytes):
+    talk = said_and_fixed_talk(engine)
+    await TalkHistory(engine, talks).delete(talk.id)
+    with pytest.raises(NotFound):
+        await engine.attempt(talk.id, 0, speech_bytes, "shadow").__anext__()
+    assert not (engine.store.roleplays / talk.id).exists() and talk.id not in engine.attempting
+
+
 @pytest.mark.parametrize("where", ["tasks", "threes", "kos", "finishing", "hinting", "hint_threes"])
 async def test_a_talk_still_making_sounds_is_not_deleted(engine, talks, where):
     """Its background work would write a sound after the cleanup that nothing points at (final review 1)."""
@@ -724,3 +755,36 @@ def test_remove_checks_the_id_and_passes_over_what_is_missing(engine):
             engine.store.remove(bad)
     engine.store.remove("0123456789ab")  # nothing there
     assert engine.store.roleplays.is_dir() and engine.store.tmp_dir.is_dir()
+
+
+# --- one row without naming it (GET /talks/{id}) ------------------------------------------------------------------
+
+
+async def test_row_of_counts_now_without_claude(engine, talks, fake_claude):
+    talk = said_and_fixed_talk(engine).model_copy(update={"name": None})
+    engine.store.save(talk)
+    h = TalkHistory(engine, talks)
+    assert h.row_of(talk.id) == row(talk, recordings=0, saved=0)
+
+    recordings(engine, talk.id, "3-1.m4a", "3-1.play.m4a")  # a try on the 「말해 볼 문장」
+    await engine.set_saved(talk.id, 3, True)
+
+    got = h.row_of(talk.id)
+    assert got["title"] is None and got["recordings"] == 1 and got["saved"] == 1 and got["turns"] == 1
+    assert fake_claude.name_calls == [] and h.naming == {}
+
+
+def test_talk_route_needs_token_and_refuses_others(client, engine, fake_claude):
+    talk = keep(engine, "00000000000a", "2026-12-20T10:00:00")
+    roleplay = keep(engine, "00000000000d", "2026-12-20T10:00:00", kind="roleplay")
+    kept = keep(engine, "00000000000e", "2026-12-20T10:00:00", kept=True)
+
+    assert client.get(f"/talks/{talk.id}").json() == row(talk, recordings=0, saved=0)
+    assert client.get(f"/talks/{talk.id}", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    for rp_id in (roleplay.id, kept.id, "ffffffffffff"):
+        r = client.get(f"/talks/{rp_id}")
+        assert r.status_code == 404 and r.json()["code"] == "not_found"
+    assert client.get("/talks/xyz").status_code == 422
+    del client.headers["Authorization"]  # no header at all
+    assert client.get(f"/talks/{talk.id}").status_code == 401
+    assert fake_claude.name_calls == []

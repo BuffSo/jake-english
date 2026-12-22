@@ -74,18 +74,27 @@ class Engine:
         # sounds of a talk's lines made inside a request (「통역」 🔊, a hint's), how many now per talk: deleting the
         # talk waits for them, like the background work (spec talk-history 6)
         self.saying: dict[str, int] = {}
+        # practices of a talk's lines running now, per talk: deleting the talk waits for them too (spec talk-history 6)
+        self.attempting: dict[str, int] = {}
 
     @contextlib.contextmanager
     def making_sound(self, rp_id: str) -> Iterator[None]:
         """Counts a sound of the talk made inside a request in `saying` until it is kept or failed. Entered before
         the first await, so a delete that comes in between finds it."""
-        self.saying[rp_id] = self.saying.get(rp_id, 0) + 1
+        with self._counted(self.saying, rp_id):
+            yield
+
+    @staticmethod
+    @contextlib.contextmanager
+    def _counted(counts: dict[str, int], rp_id: str) -> Iterator[None]:
+        """One more under `rp_id` while inside; the key goes with the last one."""
+        counts[rp_id] = counts.get(rp_id, 0) + 1
         try:
             yield
         finally:
-            left = self.saying.pop(rp_id) - 1
+            left = counts.pop(rp_id) - 1
             if left:
-                self.saying[rp_id] = left
+                counts[rp_id] = left
 
     # --- fixed phrases ------------------------------------------------------------------------
 
@@ -530,8 +539,10 @@ class Engine:
     async def attempt(self, rp_id: str, idx: int, body: bytes, mode: Mode) -> AsyncIterator[dict]:
         """A followed line gets the Mac's feedback; anything else, in every mode, gets teacher Ryan's Korean answer
         and the same line again: the script never changes (spec offscript-aside). Sohee's sounds made ahead wait
-        while it runs."""
-        with self._answering():
+        while it runs. Counted in `attempting` from before the first await: a delete cannot then come between the
+        line being found and its recording being written, and bring the deleted talk's `rec/` back (spec
+        talk-history 6)."""
+        with self._counted(self.attempting, rp_id), self._answering():
             async with contextlib.aclosing(self._attempt(rp_id, idx, body, mode)) as events:
                 async for ev in events:
                     yield ev

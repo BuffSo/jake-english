@@ -25,7 +25,7 @@ export function ReviewScreen({ tab, dispatch }: { tab: Tab; dispatch: Dispatch<A
   const saved = useSaved();
   const back = () => dispatch({ type: "back" });
   useBackKey(back);
-  // The lists (and the count on the tab) are asked for each time 「복습하기」 opens. Switching tabs keeps this screen,
+  // The lists (the saved sentences too) are asked for each time 「복습하기」 opens. Switching tabs keeps this screen,
   // so they are not asked again then; the past and talk lists live here, not in their tabs, which are drawn anew
   // (todo 12-4, talk-history 2). Back from an opened talk draws this screen anew, so a new name or a deleted talk shows.
   const [past, setPast] = useState<PastItem[] | null>(null);
@@ -54,7 +54,6 @@ export function ReviewScreen({ tab, dispatch }: { tab: Tab; dispatch: Dispatch<A
     loadPast();
     loadTalks();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const n = saved.items()?.length;
 
   return (
     <View style={styles.wrap}>
@@ -65,7 +64,7 @@ export function ReviewScreen({ tab, dispatch }: { tab: Tab; dispatch: Dispatch<A
           tabs={[
             { key: "past", label: "지난 상황" },
             { key: "talks", label: "지난 대화" },
-            { key: "saved", label: n === undefined ? "모아 둔 문장" : `모아 둔 문장 ${n}` },
+            { key: "saved", label: "모아 둔 문장" },
           ]}
           current={tab}
           onChange={(k) => dispatch({ type: OPEN[k] })}

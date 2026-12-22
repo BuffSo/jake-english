@@ -11,13 +11,14 @@ import { rowTitle, rowWhen } from "../flow/talkHistory";
 import { Button } from "../ui/Button";
 import { ListCard } from "../ui/ListCard";
 import { colors } from "../ui/theme";
-import { ErrorText, styles as common } from "./common";
+import { ErrorText, styles as common, Waiting } from "./common";
 
 type Props = { items: TalkRow[] | null; error: string | null; onRetry: () => void; dispatch: Dispatch<Action> };
 
 export function TalksTab({ items, error, onRetry, dispatch }: Props) {
   return (
     <ScrollView contentContainerStyle={styles.scroll}>
+      {items === null && !error && <Waiting who="ryan" text="지난 대화를 불러오고 있어요" />}
       {items?.length === 0 && <Text style={[common.sub, styles.empty]}>아직 한 자유 대화가 없어요</Text>}
       {!!items?.length && <Text style={styles.note}>최근에 한 것부터</Text>}
       {items?.map((row) => (

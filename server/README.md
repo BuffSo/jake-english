@@ -32,6 +32,7 @@ server/scripts/autostart.sh status
 
 - 열기: `open ~/Library/Application\ Support/jake-english` (Finder로 열린다)
 - 지우기: 서버를 끈 뒤(launchd로 띄웠으면 `server/scripts/autostart.sh stop`) 이 폴더 하나를 지우면 녹음과 기록이 모두 사라진다. 되돌릴 수 없다. 다시 띄우면 빈 폴더로 시작한다.
+- 자유 대화는 하나씩 지울 수도 있다: 앱의 「지난 대화」에서 지우면 그 대화의 기록과 녹음이 지워지고, ☆로 모은 문장은 남는다(ADR-0017).
 - 다른 폴더에 두기: `server/.env`의 `JE_DATA_DIR`에 그 폴더를 적고 서버를 다시 띄운다. 비우거나 줄이 없으면 앱 데이터 폴더다.
 - 서버 로그는 따로 `~/Library/Logs/jake-english/`에 있다(launchd로 띄웠을 때).
 

@@ -1,7 +1,9 @@
 // Past free talks (spec docs/superpowers/specs/2026-12-22-talk-history-design.md): a list row's text, the delete
 // question, and a kept record turned back into the talk screen's bubbles.
+import { ApiError } from "../api/client";
 import type { Roleplay, SavedItem, ScriptLine, TalkRow, TryRef } from "../api/types";
 import { dayKo } from "./review";
+import { messageFor } from "./state";
 import type { TalkBubble } from "./talk";
 
 export const NAME_MAX = 30; // the Mac's `NAME_MAX` (spec 4); contract/talk-name.json keeps the two in step
@@ -35,6 +37,32 @@ export function historyFixes(rp: Roleplay): ScriptLine[] {
   return rp.lines.filter((l) => l.kind === "fix" && !l.dropped).sort((a, b) => a.idx - b.idx);
 }
 
+// Spec 9: following along goes in the order of the talk: Ryan's lines, the sentence he gave to say right after its
+// line, then the corrected sentences; my own bubbles are not practised. Made from the bubbles, so what the screen does
+// not show is not practised either.
+export function practiceOrder(bubbles: TalkBubble[], fixes: ScriptLine[]): number[] {
+  const said = bubbles.flatMap((b) => (b.kind === "ryan" ? [b.idx, ...(b.say ? [b.say.idx] : [])] : []));
+  return [...said, ...fixes.map((l) => l.idx)];
+}
+
+// from the line tapped to the end (spec 9); [] for a line that is not practised
+export function orderFrom(order: number[], idx: number): number[] {
+  const at = order.indexOf(idx);
+  return at < 0 ? [] : order.slice(at);
+}
+
+// The row asked for when the talk is opened, else the list's: the list's came before a practice added recordings or a
+// ☆ was made, and the delete question counts both (spec talk-history 6, 9).
+export function freshRow(row: TalkRow, got: TalkRow | null): TalkRow {
+  return got ?? row;
+}
+
+// The record to practise, under the name the opened talk shows: it was fetched before any ✎, and the practice screen
+// reads the name from it (spec talk-history 4, 9).
+export function withName(rp: Roleplay, name: string | null): Roleplay {
+  return name ? { ...rp, name } : rp;
+}
+
 // what I first said stands in for a talk that has no name yet (spec 2)
 export function rowTitle(row: TalkRow): string {
   return row.title ?? `“${row.first}”`;
@@ -65,4 +93,13 @@ export function savedOnTalk(row: Pick<TalkRow, "id" | "saved">, items: SavedItem
 export function deleteNotice(row: Pick<TalkRow, "recordings" | "saved">): string {
   const gone = `맥에 남은 이 대화와 내 녹음 ${row.recordings}개가 지워져요. 되돌릴 수 없어요.`;
   return row.saved > 0 ? `${gone}\n이 대화에서 모아 둔 문장 ${row.saved}개는 남아요.` : gone;
+}
+
+// Why a delete did not happen (spec talk-history 6): "gone" when the Mac has no such talk any more (deleted already,
+// so back to the list); its 409 while the talk still runs or is practised says to try again shortly; else the usual words.
+export function deleteFailure(e: unknown): "gone" | string {
+  if (!(e instanceof ApiError)) return messageFor("unknown");
+  if (e.status === 404 || e.code === "not_found") return "gone";
+  if (e.status === 409) return "맥이 아직 이 대화를 정리하고 있어요. 잠시 뒤에 다시 지워 주세요.";
+  return messageFor(e.code, e.say);
 }

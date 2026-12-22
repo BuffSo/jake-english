@@ -401,6 +401,13 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
     async def past_talks() -> dict:
         return {"items": await history().rows()}  # without Claude the names are null, not an error (spec 3)
 
+    @router.get("/talks/{rp_id}")
+    async def past_talk(rp_id: str = PathParam(pattern=ID)) -> dict:
+        try:
+            return history().row_of(rp_id)  # one row, never named here
+        except NotFound:
+            raise ApiError(404, "not_found") from None
+
     @router.post("/talks/{rp_id}/title")
     async def rename_talk(body: TalkName, rp_id: str = PathParam(pattern=ID)) -> dict:
         try:

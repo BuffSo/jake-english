@@ -64,6 +64,34 @@ async def test_roleplay_no_speech_stays_korean(engine):
     assert engine.error("no_speech")["say"]["text"] == PHRASES["no_speech"]
 
 
+async def test_a_kept_record_takes_no_turn_and_no_end(engine, talks):
+    # the saved sentences of a deleted talk: nothing to go on with (spec talk-history 7)
+    rp = talk_example()
+    kept = rp.model_copy(update={"id": "0123456789ab", "kept": True, "lines": rp.lines[:1]})
+    engine.store.save(kept)
+    with pytest.raises(NotFound):
+        talks.check_open(kept.id)
+    with pytest.raises(NotFound):
+        await talks.end(kept.id)
+    assert engine.store.load(kept.id) == kept and not talks.ending
+
+
+async def test_busy_covers_turning_running_and_ending(talks):
+    rp_id = "0123456789ab"
+    assert not talks.busy(rp_id)
+    talks.turning.add(rp_id)
+    assert talks.busy(rp_id)
+    talks.turning.clear()
+    talks.running[rp_id] = object()
+    assert talks.busy(rp_id)
+    talks.running.clear()
+    ending = talks.ending[rp_id] = asyncio.ensure_future(asyncio.sleep(10))
+    assert talks.busy(rp_id)
+    ending.cancel()
+    await asyncio.wait([ending])
+    assert not talks.busy(rp_id)
+
+
 def test_messages_put_ryan_as_assistant_after_the_start():
     msgs = messages(talk_example())
     assert [m["role"] for m in msgs] == ["user", "assistant", "user", "assistant", "user", "assistant"]
