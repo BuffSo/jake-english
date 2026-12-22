@@ -1,6 +1,7 @@
 # 첫 화면 라이언 인사를 영어로 (짧은 설계)
 
 > PRD 「첫 화면: 라이언이 묻는다」, 「목소리와 역할」의 라이언 줄
+> 2026-12-22 바뀜: 상황 정하기의 라이언 질문과 대화 끝의 인사도 영어로 바꿨다(`docs/superpowers/specs/2026-12-22-ryan-questions-english-design.md`).
 > 작성: 2026-12-22, 할 일: `docs/todo/20261222_04_todo_home_greeting_in_english.md`
 
 ## 왜
