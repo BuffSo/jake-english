@@ -13,6 +13,7 @@ import {
   fileMatches,
   isLater,
   parseLatest,
+  parseMemo,
   partName,
   sizeMb,
   staleFiles,
@@ -171,5 +172,24 @@ describe("bandFor", () => {
     expect(bandFor({ kind: "ready", latest: { ...latest, builtAt: "?" }, tapped: false })?.sub).toBe(
       "설치하면 앱이 잠깐 닫혀요",
     );
+  });
+});
+
+describe("parseMemo", () => {
+  test("reads what was saved", () => {
+    const memo = { later: { versionCode: 5, at: 100 }, bad: null };
+    expect(parseMemo(JSON.stringify(memo))).toEqual(memo);
+  });
+  test.each([[null], [""], ["{"], ["[]"], ['{"later": {"versionCode": "5", "at": 1}}'], ['{"bad": 3}']])(
+    "a missing or broken file is an empty memo: %j",
+    (text) => {
+      expect(parseMemo(text)).toEqual({ later: null, bad: null });
+    },
+  );
+  test("keeps the good mark when the other is broken", () => {
+    expect(parseMemo('{"later": {"versionCode": 7, "at": 2}, "bad": "x"}')).toEqual({
+      later: { versionCode: 7, at: 2 },
+      bad: null,
+    });
   });
 });

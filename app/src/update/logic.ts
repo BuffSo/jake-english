@@ -49,6 +49,24 @@ function withinDay(mark: Mark, vc: number, now: number): boolean {
   return gap >= 0 && gap < DAY_MS;
 }
 
+function parseMark(v: unknown): Mark {
+  if (typeof v !== "object" || v === null) return null;
+  const m = v as Record<string, unknown>;
+  return typeof m.versionCode === "number" && typeof m.at === "number" ? { versionCode: m.versionCode, at: m.at } : null;
+}
+
+// the memo file's text (null when there is none); anything unreadable is an empty memo
+export function parseMemo(text: string | null): Memo {
+  let raw: unknown = null;
+  try {
+    raw = text ? JSON.parse(text) : null;
+  } catch {
+    raw = null;
+  }
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  return { later: parseMark(r.later), bad: parseMark(r.bad) };
+}
+
 export const isLater = (later: Mark, vc: number, now: number) => withinDay(later, vc, now);
 // a version whose file did not match is fetched again by hand (「다시 시도」) only, for a day: not 22MB per check
 export const autoDownload = (bad: Mark, vc: number, now: number) => !withinDay(bad, vc, now);
