@@ -133,6 +133,9 @@ def test_unreadable_home_file_starts_over(tmp_path):
         assert s.load_home() == 0, text
     (tmp_path / "home.json").write_bytes(b"\xff\xfe")
     assert s.load_home() == 0
+    (tmp_path / "home.json").unlink()
+    (tmp_path / "home.json").mkdir()  # cannot be opened (OSError), like a file without permission
+    assert s.load_home() == 0
 
 
 def test_unreadable_talk_file_starts_over(tmp_path):

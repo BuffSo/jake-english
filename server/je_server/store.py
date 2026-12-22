@@ -116,7 +116,7 @@ class Store:
             nxt = json.loads(path.read_text(encoding="utf-8"))["next"]
             if not isinstance(nxt, int) or isinstance(nxt, bool) or nxt < 0:
                 raise ValueError
-        except (ValueError, TypeError, KeyError):
+        except (OSError, ValueError, TypeError, KeyError):  # OSError: there, but cannot be opened
             log.warning("unreadable %s: starting over from the first one", name)
             return 0
         return nxt
