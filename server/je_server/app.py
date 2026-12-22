@@ -24,7 +24,7 @@ from .engine import Engine, NotFound, TooLong
 from .asr import WhisperError
 from .models import Mode
 from .talk import CannotDrop, NoHint, Talks, TalkBusy, TalkEnded
-from .talk_history import TalkHistory
+from .talk_history import BadName, TalkHistory
 from .tts import VoiceError
 
 log = logging.getLogger("je_server")
@@ -120,6 +120,11 @@ class SavedChange(BaseModel):
     rp_id: str = Field(pattern=ID)
     idx: int = Field(ge=0)
     on: bool
+
+
+class TalkName(BaseModel):
+    # only a ceiling on what is read; the name's own limit is checked after trimming (`TalkHistory.rename`)
+    title: str = Field(max_length=100)
 
 
 class Recommend(BaseModel):
@@ -379,6 +384,15 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
     @router.get("/talks")
     async def past_talks() -> dict:
         return {"items": await history().rows()}  # without Claude the names are null, not an error (spec 3)
+
+    @router.post("/talks/{rp_id}/title")
+    async def rename_talk(body: TalkName, rp_id: str = PathParam(pattern=ID)) -> dict:
+        try:
+            return {"title": await history().rename(rp_id, body.title)}
+        except NotFound:
+            raise ApiError(404, "not_found") from None
+        except BadName:
+            raise ApiError(422, "bad_request") from None
 
     @router.post("/talks")
     async def create_talk() -> dict:

@@ -100,6 +100,10 @@ def sound_keys(rp: Roleplay) -> set[str]:
     return {key for key in keys if key and KEY.fullmatch(key)}
 
 
+class BadName(Exception):
+    """A typed name with nothing in it or longer than `NAME_MAX` (spec talk-history 4)."""
+
+
 class TalkHistory:
     NAME_WAIT = 8.0  # how long the list waits for names before it comes without them
     NAME_AT_ONCE = 4
@@ -132,6 +136,22 @@ class TalkHistory:
         if task is None or task.done():
             task = _keep(self.naming, rp_id, asyncio.create_task(self._name(rp_id)))
         return task
+
+    async def rename(self, rp_id: str, title: str) -> str:
+        """Keeps the name I typed (spec 4) and returns it as kept. A name of Ryan's that comes later leaves it
+        (`_name`). NotFound: no such free talk, or the sentences kept from a deleted one. BadName: see `typed_name`."""
+        from .engine import NotFound  # imported here, like `_keep` in `_name_task`
+
+        name = typed_name(title)
+        if name is None:
+            raise BadName(rp_id)
+        rp = self.engine.load(rp_id)  # before the lock, so an unknown id makes none
+        if rp.kind != "talk" or rp.kept:
+            raise NotFound(rp_id)
+        async with self.engine.lock(rp_id):
+            rp = self.engine.load(rp_id)
+            self.engine.store.save(rp.model_copy(update={"name": name}))
+        return name
 
     async def _name(self, rp_id: str) -> None:
         """Names the talk and keeps the name, unless it got one or was deleted meanwhile. Neither the talk nor the name

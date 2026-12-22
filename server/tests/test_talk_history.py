@@ -6,11 +6,11 @@ import shutil
 import pytest
 
 from fakes import noted, talk_example
-from je_server.engine import Engine
+from je_server.engine import Engine, NotFound
 from je_server.models import Attempt, Fix, Hint, Said, Saved, ScriptLine
 from je_server.review import sentence_key
-from je_server.talk_history import (NAME_INPUT_MAX, TalkHistory, archive_of, clean_name, listed, mine, name_input, row,
-                                    saved_on, sound_keys, typed_name)
+from je_server.talk_history import (NAME_INPUT_MAX, BadName, TalkHistory, archive_of, clean_name, listed, mine,
+                                    name_input, row, saved_on, sound_keys, typed_name)
 
 pytestmark = pytest.mark.anyio
 
@@ -309,6 +309,57 @@ def test_talks_route_needs_token_and_lists(client, engine):
     assert client.get("/talks").json() == {"items": [
         {"id": rp.id, "title": "주말 이야기", "first": "I went hiking.", "created": rp.created, "turns": 1,
          "recordings": 0, "saved": 0}]}
+
+
+# --- renaming (spec talk-history 4) ------------------------------------------------------------------------------
+
+
+def test_rename_keeps_the_name_and_ryan_does_not_rename(client, engine, fake_claude):
+    talk = keep(engine, "00000000000a", "2026-12-20T10:00:00")
+    r = client.post(f"/talks/{talk.id}/title", json={"title": "  써 둔 글 연습 "})
+    assert r.status_code == 200 and r.json() == {"title": "써 둔 글 연습"}
+    assert engine.store.load(talk.id).name == "써 둔 글 연습"
+    assert client.get("/talks").json()["items"][0]["title"] == "써 둔 글 연습"
+    assert fake_claude.name_calls == []
+    # what I typed is only trimmed, unlike Claude's answer
+    assert client.post(f"/talks/{talk.id}/title", json={"title": "「안녕」."}).json() == {"title": "「안녕」."}
+
+
+def test_rename_checks_token_length_and_kind(client, engine):
+    talk = keep(engine, "00000000000a", "2026-12-20T10:00:00", name="등산 이야기")
+    roleplay = keep(engine, "00000000000d", "2026-12-20T10:00:00", kind="roleplay")
+    kept = keep(engine, "00000000000e", "2026-12-20T10:00:00", kept=True)
+
+    def rename(rp_id, title, **more):
+        return client.post(f"/talks/{rp_id}/title", json={"title": title}, **more)
+
+    assert rename(talk.id, "이름", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    for title in (" ", "가" * 31, "가" * 101):
+        r = rename(talk.id, title)
+        assert r.status_code == 422 and r.json()["code"] == "bad_request"
+    assert client.post(f"/talks/{talk.id}/title", json={}).status_code == 422
+    assert engine.store.load(talk.id).name == "등산 이야기"
+    for rp_id in (roleplay.id, kept.id, "ffffffffffff"):
+        assert rename(rp_id, "이름").status_code == 404
+    assert engine.store.load(roleplay.id).name is None and engine.store.load(kept.id).name is None
+    assert rename("xyz", "이름").status_code == 422
+
+
+async def test_a_name_still_being_made_does_not_replace_a_typed_one(engine, talks, fake_claude, monkeypatch):
+    talk = keep(engine, "00000000000a", "2026-12-20T10:00:00")
+    monkeypatch.setattr(TalkHistory, "NAME_WAIT", 0.05)
+    fake_claude.name_gate = asyncio.Event()
+    h = TalkHistory(engine, talks)
+    await h.rows()
+    pending = list(h.naming.values())
+    assert await h.rename(talk.id, "내가 지은 이름") == "내가 지은 이름"
+    fake_claude.name_gate.set()
+    await asyncio.gather(*pending)
+    assert engine.store.load(talk.id).name == "내가 지은 이름"
+    with pytest.raises(BadName):
+        await h.rename(talk.id, " ")
+    with pytest.raises(NotFound):
+        await h.rename("ffffffffffff", "이름")
 
 
 def a_try(n=1, audio=()) -> Attempt:
