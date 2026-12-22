@@ -88,25 +88,27 @@ export function lineFor(step: SituationStep): keyof Home["lines"] | null {
 }
 
 // Whether what the learner said or typed for the situation asks for a suggestion instead: 「모르겠어」, 「추천해 줘」, or
-// the same in English, since Ryan asks in English (spec ryan-questions-english). An English sentence counts only as a
-// whole: 「I don't know the way to the station」 and 「Ask a waiter to recommend a wine」 are situations.
-const FILLER = "(?:(?:um+|uh+|hm+|well|sorry) )*";
+// the same in English, since Ryan asks in English (spec ryan-questions-english). English counts only when every part
+// between stops and commas is one of these: 「I don't know the way to the station」 and 「Ask a waiter to recommend a
+// wine」 are situations.
+const FILLER = "(?:(?:um+|uh+|hm+|well|sorry|yes|please) ?)*";
+const ONLY_FILLER = new RegExp(`^${FILLER}$`);
 const WANTS_RECOMMEND_EN = new RegExp(
   `^${FILLER}(?:` +
     "i (?:dont|do not) (?:really )?know(?: what to (?:say|do|pick|choose))?(?: yet)?|" +
     "(?:i ?am |im )?not (?:really )?sure(?: yet)?|(?:i have )?no idea|" +
-    "(?:(?:can|could|would) you |please )?(?:recommend|suggest)(?: me)?(?: one| something| a situation)?(?: for me)?(?: please)?" +
+    "(?:(?:can|could|would) you (?:please )?)?(?:recommend|suggest)(?: me)?(?: one| something| a situation)?(?: for me)?(?: please)?" +
     ")$",
 );
 export function wantsRecommend(text: string): boolean {
   if (/모르겠|추천/.test(text)) return true;
   if (/[가-힣]/.test(text)) return false; // the English part of a Korean sentence is not the whole answer
-  const sentences = text
+  const parts = text
     .toLowerCase()
-    .split(/[.!?\n]+/)
+    .split(/[.!?,\n]+/)
     .map((s) => s.replace(/[^a-z ]/g, "").replace(/ +/g, " ").trim())
-    .filter(Boolean);
-  return sentences.length > 0 && sentences.every((s) => WANTS_RECOMMEND_EN.test(s));
+    .filter((s) => !ONLY_FILLER.test(s));
+  return parts.length > 0 && parts.every((s) => WANTS_RECOMMEND_EN.test(s));
 }
 
 // Back at the topics, the suggestions turned down are forgotten: they belonged to the topic left behind.

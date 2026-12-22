@@ -125,13 +125,14 @@ test("the input box example keeps Korean words whole", () => {
 test.each([
   "모르겠어", "추천해 줘", "I don't know.", "I don’t know", "i dont know", "Um, I'm not sure.", "No idea", "I have no idea!",
   "I don't know what to say.", "Can you recommend one?", "Please suggest one.", "I'm not sure. Can you suggest something?",
+  "I don't know, can you recommend one?", "Yes, please suggest one", "Can you recommend one, please?",
 ])("「%s」 asks for a suggestion", (said) => {
   expect(wantsRecommend(said)).toBe(true);
 });
 
 test.each([
   "", "I don't know the way to the station", "Ask a waiter to recommend a wine", "I'm not sure my order is right",
-  "Ordering coffee. I don't know the menu.", "길에서 외국인이 지하철역을 물어보는 상황",
+  "Ordering coffee. I don't know the menu.", "I don't know, asking for the station", "Well, um", "길에서 외국인이 지하철역을 물어보는 상황",
   "「I don't know」라고 말하는 상황",
 ])("「%s」 is taken as it is", (said) => {
   expect(wantsRecommend(said)).toBe(false);
