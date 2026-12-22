@@ -14,6 +14,7 @@ def test_bad_ids_rejected(client):
     assert client.get("/audio/" + "g" * 64).status_code in (404, 422)
     assert client.get("/assets/secret.png").status_code == 404
     assert client.get("/audio/" + "a" * 64 + "?rate=2.0").status_code == 422
+    assert client.get("/videos/..%2Fsaved.json").status_code in (404, 422)
 
 
 def test_routes_need_token(settings, engine, fake_voice, fake_whisper):
@@ -22,7 +23,7 @@ def test_routes_need_token(settings, engine, fake_voice, fake_whisper):
     from je_server.app import Services, create_app
 
     c = TestClient(create_app(settings, Services(engine=engine, voice=fake_voice, whisper=fake_whisper)))
-    for path in ["/home", "/assets/ryan-front.png", "/audio/" + "a" * 64, "/roleplays/000000000000/lines/0",
+    for path in ["/home", "/assets/ryan-front.png", "/videos/open-1.mp4", "/audio/" + "a" * 64, "/roleplays/000000000000/lines/0",
                  "/roleplays/000000000000/lines/0/ko", "/roleplays/000000000000/lines/0/ko/audio"]:
         assert c.get(path).status_code == 401
     assert c.post("/roleplays", json={"situation": "x"}).status_code == 401
@@ -38,7 +39,7 @@ def test_each_home_gives_the_next_opening(client):
         lines = client.get("/home").json()["lines"]
         heard.append((lines["greeting"]["text"], lines["ask_mode"]["text"]))
         assert lines["ask_again"]["text"] == ENGLISH_PHRASES["ask_again"]
-    assert heard == [*HOME_OPENINGS, HOME_OPENINGS[0]]
+    assert heard == [(o.greeting, o.question) for o in (*HOME_OPENINGS, HOME_OPENINGS[0])]
 
 
 def test_homes_at_the_same_time_get_different_openings(client):
@@ -47,7 +48,7 @@ def test_homes_at_the_same_time_get_different_openings(client):
     n = len(HOME_OPENINGS)
     with ThreadPoolExecutor(n) as pool:
         got = list(pool.map(lambda _: client.get("/home").json()["lines"]["greeting"]["text"], range(n)))
-    assert sorted(got) == sorted(g for g, _ in HOME_OPENINGS)
+    assert sorted(got) == sorted(o.greeting for o in HOME_OPENINGS)
 
 
 def test_home_lists_fixed_lines(client):
@@ -97,6 +98,59 @@ def test_home_versions_every_picture_on_disk(client, settings):
                  images["sohee"]["whisper"]]:
         assert "?v=" in path
     assert images["thinking"]["jake"][1] == "/assets/jake-thinking-2.png"  # not on disk: the plain address
+
+
+def put_videos(settings, *names):
+    # made-up bytes: the real videos are not in the repository (ADR-0018)
+    folder = settings.data_dir / "videos"
+    folder.mkdir(parents=True, exist_ok=True)
+    for n in names:
+        (folder / n).write_bytes(b"video " + n.encode())
+
+
+def video_name(path):
+    return path.removeprefix("/videos/").split("?v=")[0]
+
+
+def test_home_gives_the_video_of_the_opening_it_picked(client, settings):
+    # spec home-ryan-video: the words and the video come from one row, so his mouth never says other words
+    put_videos(settings, "open-1.mp4", "open-2.mp4", "open-3.mp4", "again.mp4")
+    of = {o.greeting: o.video for o in HOME_OPENINGS}
+    for _ in range(len(HOME_OPENINGS) + 1):
+        j = client.get("/home").json()
+        assert set(j["videos"]) == {"opening", "again"}
+        assert video_name(j["videos"]["opening"]) == of[j["lines"]["greeting"]["text"]]
+        assert j["videos"]["again"].startswith("/videos/again.mp4?v=")
+
+
+def test_home_leaves_out_videos_that_are_not_there(client, settings):
+    assert client.get("/home").json()["videos"] == {}
+    put_videos(settings, "open-2.mp4")
+    got = [client.get("/home").json()["videos"] for _ in range(3)]  # the second, third and first opening
+    assert [set(v) for v in got] == [{"opening"}, set(), set()]
+    assert video_name(got[0]["opening"]) == "open-2.mp4"
+
+
+def test_home_leaves_out_the_still_when_it_is_not_there(client, settings):
+    # the app plays a video only over the still, so an address with no file behind it must not be given
+    assert "still" not in client.get("/home").json()["images"]
+    settings.assets_dir.mkdir(parents=True)
+    (settings.assets_dir / "ryan-still.png").write_bytes(b"png")
+    assert client.get("/home").json()["images"]["still"].startswith("/assets/ryan-still.png?v=")
+
+
+def test_video_is_served_whole_and_in_part(client, settings):
+    put_videos(settings, "open-1.mp4")
+    r = client.get(client.get("/home").json()["videos"]["opening"])
+    assert r.status_code == 200 and r.headers["content-type"] == "video/mp4" and r.content == b"video open-1.mp4"
+    part = client.get("/videos/open-1.mp4", headers={"Range": "bytes=2-4"})  # a player asks for parts
+    assert part.status_code == 206 and part.content == b"deo"
+
+
+def test_only_listed_videos_are_served(client, settings):
+    put_videos(settings, "secret.mp4")
+    assert client.get("/videos/secret.mp4").status_code == 404  # in the folder but not listed
+    assert client.get("/videos/again.mp4").status_code == 404  # listed but not there
 
 
 def test_versioned_picture_address_is_served(client, settings):

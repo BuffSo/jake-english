@@ -1,0 +1,4 @@
+{
+  "images": { "still": "/assets/ryan-still.png?v=1" },
+  "videos": { "opening": "/videos/open-1.mp4?v=1", "again": "/videos/again.mp4?v=1" }
+}

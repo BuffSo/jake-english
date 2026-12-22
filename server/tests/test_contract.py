@@ -72,6 +72,24 @@ def test_home_topics_example_has_the_engine_shape():
         assert set(t) == set(real) and all(set(p) == set(real["picks"][0]) for p in t["picks"])
 
 
+def test_home_video_example_names_what_home_gives(client, settings):
+    # spec home-ryan-video: the app decides by these names whether Ryan talks in a video
+    raw = json.loads((CONTRACT / "home-video.json").read_text(encoding="utf-8"))
+    settings.assets_dir.mkdir(parents=True)
+    (settings.assets_dir / "ryan-still.png").write_bytes(b"png")
+    (settings.data_dir / "videos").mkdir(parents=True)
+    for n in ("open-1.mp4", "open-2.mp4", "open-3.mp4", "again.mp4"):
+        (settings.data_dir / "videos" / n).write_bytes(b"mp4")
+    home = client.get("/home").json()
+
+    def plain(paths):
+        return {name: path.split("?v=")[0] for name, path in paths.items()}
+
+    assert set(raw) == {"images", "videos"}
+    assert plain(raw["images"]) == plain({"still": home["images"]["still"]})
+    assert plain(raw["videos"]) == plain(home["videos"])
+
+
 def test_resume_example_has_the_engine_shape():
     raw = json.loads((CONTRACT / "resume.json").read_text(encoding="utf-8"))["resume"]
     assert set(raw) == {"roleplay", "at", "progress", "said", "ended"} and set(raw["progress"]) == {"no", "total"}

@@ -102,7 +102,8 @@ async def test_fixed_phrases_are_checked(engine, fake_voice):
     from je_server.phrases import ENGLISH_PHRASES, HOME_OPENINGS, PHRASES
 
     await engine.warm()
-    assert {*PHRASES.values(), *ENGLISH_PHRASES.values(), *sum(HOME_OPENINGS, ())} <= set(fake_voice.checked)
+    assert {*PHRASES.values(), *ENGLISH_PHRASES.values(),
+            *(t for o in HOME_OPENINGS for t in (o.greeting, o.question))} <= set(fake_voice.checked)
 
 
 def test_fixed_lines_are_in_the_voice_of_their_language(engine, fake_voice):
@@ -121,11 +122,16 @@ def test_home_openings_come_in_turn(engine, fake_voice):
     # spec home-greeting-variety: the next pair each time, the first again after the last
     from je_server.phrases import HOME_OPENINGS
 
-    for pair in (*HOME_OPENINGS, HOME_OPENINGS[0]):
-        said = engine.home_opening()
-        assert tuple(s.text for s in said) == pair
-        for s in said:
+    for o in (*HOME_OPENINGS, HOME_OPENINGS[0]):
+        greeting, question, video = engine.home_opening()
+        assert (greeting.text, question.text, video) == o  # the words and the video in which he says them
+        for s in (greeting, question):
             assert s.audio == fake_voice.key("ryan", "english", s.text) and s.audio in engine.fixed_keys()
+
+
+def test_a_video_name_is_not_made_into_a_sound(engine):
+    # spec home-ryan-video: an opening also names its video, which is not something Ryan says
+    assert [t for t, _, _ in engine.fixed_sounds() if t.endswith(".mp4")] == []
 
 
 def test_home_opening_goes_on_when_the_turn_cannot_be_kept(engine, monkeypatch):
