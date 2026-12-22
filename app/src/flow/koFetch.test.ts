@@ -128,17 +128,6 @@ test("only the latest opening plays", async () => {
   expect(t.played).toEqual([KEY]);
 });
 
-test("a text that fails shows as failed, and the next opening asks again", async () => {
-  const t = setup();
-  t.ko.open(2, plain, () => true);
-  t.texts[0].reject(new Error("503"));
-  await flush();
-  expect(t.got()[2]).toBe("failed");
-  t.ko.open(2, plain, () => true);
-  await flush();
-  expect([t.texts.length, t.got()[2]]).toEqual([2, "loading"]);
-});
-
 test("after the screen goes away nothing plays or changes", async () => {
   const t = setup();
   t.ko.open(2, { ...plain, ko: "뭐 드릴까요?" }, () => true);
@@ -151,9 +140,22 @@ test("after the screen goes away nothing plays or changes", async () => {
 
 describe("a failure note shows a moment, then folds (todo 20261106_10 1)", () => {
   // the failure note is 「짧게 보이고 접는다」 (spec korean-translation 2): not left until the next tap
+  // Every test that makes a request fail belongs here: on real timers the fold timer outlives the run, and jest warns
+  // that a worker did not exit.
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
   const tick = (ms = 0) => jest.advanceTimersByTimeAsync(ms);
+
+  test("a text that fails shows as failed, and the next opening asks again", async () => {
+    const t = setup();
+    t.ko.open(2, plain, () => true);
+    t.texts[0].reject(new Error("503"));
+    await tick();
+    expect(t.got()[2]).toBe("failed");
+    t.ko.open(2, plain, () => true);
+    await tick();
+    expect([t.texts.length, t.got()[2]]).toEqual([2, "loading"]);
+  });
 
   test("a failure folds after FAIL_SHOW_MS and a tap asks again", async () => {
     const t = setup();
