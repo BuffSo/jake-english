@@ -32,8 +32,8 @@ ENGLISH_PHRASES: dict[str, str] = {
 
 # Ryan's greeting and question at a start of the app, `/home`'s `greeting` and `ask_mode`: three pairs taken in turn,
 # one per start, so the same words never come twice in a row (user, spec
-# docs/superpowers/specs/2026-12-22-home-greeting-variety-design.md). None is tied to the time of day (user). Each pair is to get one talking video, so a pair changed
-# or added here means a video to make.
+# docs/superpowers/specs/2026-12-22-home-greeting-variety-design.md). None is tied to the time of day (user). Each
+# pair is to get one talking video, so a pair changed or added here means a video to make.
 HOME_OPENINGS: tuple[tuple[str, str], ...] = (
     ("Hi, I'm Ryan. Good to see you again.", "What do you want to practice today?"),
     ("Hi, it's Ryan. I'm glad you're here.", "What do you want to start with?"),
