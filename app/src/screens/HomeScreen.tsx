@@ -11,6 +11,7 @@ import { ChoiceCard } from "../ui/ChoiceCard";
 import { keepWords } from "../ui/keepWords";
 import { RyanPortrait } from "../ui/RyanFace";
 import { colors, top } from "../ui/theme";
+import { UpdateBand } from "../ui/UpdateBand";
 import { ErrorText, messageOf, styles as common } from "./common";
 
 type Props = {
@@ -64,6 +65,8 @@ export function HomeScreen({ sounds, home, setHome, onRoleplay, onTalk, onReview
 
   return (
     <View style={styles.wrap}>
+      {/* a new app version, above Ryan (spec app-auto-update); the picture gives way, the cards keep their place */}
+      <UpdateBand />
       {/* the front picture stays after Ryan has spoken (2026-11-05 user; it used to turn to the listening one) */}
       {home && <RyanPortrait source={api.imageSource(home.images.front)} style={styles.face} />}
       {home && (
