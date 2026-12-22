@@ -179,6 +179,10 @@ export const PICK_KEYS = ["id", "title_ko"] as const;
 export const RESUME_KEYS = ["roleplay", "at", "progress", "said", "ended"] as const;
 export const HEARD_TRY_KEYS = ["idx", "heard", "n"] as const;
 
+// /app-update/latest (spec app-auto-update; contract/app-latest.json): the newest app version on the Mac
+export type Latest = { versionCode: number; version: string; builtAt: string; sizeBytes: number; md5: string; commit: string };
+export const LATEST_KEYS = ["versionCode", "version", "builtAt", "sizeBytes", "md5", "commit"] as const;
+
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 export const KEYS_MATCH: [
   Same<keyof Roleplay, (typeof ROLEPLAY_KEYS)[number]>,
@@ -198,7 +202,8 @@ export const KEYS_MATCH: [
   Same<keyof Resume, (typeof RESUME_KEYS)[number]>,
   Same<keyof HeardTry, (typeof HEARD_TRY_KEYS)[number]>,
   Same<keyof Fix, (typeof FIX_KEYS)[number]>,
+  Same<keyof Latest, (typeof LATEST_KEYS)[number]>,
   Same<TalkEvent["type"], (typeof TALK_EVENT_TYPES)[number]>,
   Same<keyof TalkEnd, (typeof TALK_END_KEYS)[number]>,
   Same<keyof TalkItem, (typeof TALK_ITEM_KEYS)[number]>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];

@@ -6,6 +6,7 @@ import {
   EVENT_TYPES,
   FIX_KEYS,
   HEARD_TRY_KEYS,
+  LATEST_KEYS,
   ISSUE_KEYS,
   LINE_KEYS,
   PAST_KEYS,
@@ -31,6 +32,7 @@ import homeTopics from "../../../contract/home-topics.json";
 import resume from "../../../contract/resume.json";
 import talk from "../../../contract/talk.json";
 import talkEnd from "../../../contract/talk-end.json";
+import appLatest from "../../../contract/app-latest.json";
 
 const sorted = (a: readonly string[]) => [...a].sort();
 
@@ -121,4 +123,8 @@ test("talk end example has the keys the review screen reads", () => {
     if (line.chunk !== undefined) expect(line.chunk.length > 0 && line.text.includes(line.chunk)).toBe(true);
     expect(sorted(Object.keys(i.line.fix))).toEqual(sorted(FIX_KEYS));
   }
+});
+
+test("app update example has the keys the app reads (spec app-auto-update)", () => {
+  expect(sorted(Object.keys(appLatest))).toEqual(sorted(LATEST_KEYS));
 });
