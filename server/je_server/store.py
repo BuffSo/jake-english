@@ -92,11 +92,24 @@ class Store:
                 ok = False
         return items, ok
 
-    # --- free talk: the turn of Ryan's next first question (spec free-talk-design 2) ---------------------------------
+    # --- the turns of what Ryan says next from a list: a free talk's first question (spec free-talk-design 2) and the
+    # first screen's greeting (spec home-greeting-variety) ------------------------------------------------------------
 
     def load_talk(self) -> int:
-        """The turn of the next first question. A missing or unreadable file reads as the first one."""
-        path = self.root / "talk.json"
+        return self._load_turn("talk.json")
+
+    def save_talk(self, next_: int) -> None:
+        self._save_turn("talk.json", next_)
+
+    def load_home(self) -> int:
+        return self._load_turn("home.json")
+
+    def save_home(self, next_: int) -> None:
+        self._save_turn("home.json", next_)
+
+    def _load_turn(self, name: str) -> int:
+        """The turn kept in the file. A missing or unreadable file reads as the first one."""
+        path = self.root / name
         if not path.exists():
             return 0
         try:
@@ -104,12 +117,12 @@ class Store:
             if not isinstance(nxt, int) or isinstance(nxt, bool) or nxt < 0:
                 raise ValueError
         except (ValueError, TypeError, KeyError):
-            log.warning("unreadable talk.json: starting the first questions over")
+            log.warning("unreadable %s: starting over from the first one", name)
             return 0
         return nxt
 
-    def save_talk(self, next_: int) -> None:
-        self._write(self.root / "talk.json", json.dumps({"next": next_}))
+    def _save_turn(self, name: str, next_: int) -> None:
+        self._write(self.root / name, json.dumps({"next": next_}))
 
     def load(self, rp_id: str) -> Roleplay:
         path = self._dir(rp_id) / "roleplay.json"

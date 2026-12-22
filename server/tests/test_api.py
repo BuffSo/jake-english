@@ -1,7 +1,7 @@
 import json
 
 from je_server.app import MAX_UPLOAD
-from je_server.phrases import HOME_PHRASES, PHRASES, TALK_OPENERS, TALK_PHRASES
+from je_server.phrases import HOME_OPENINGS, HOME_PHRASES, PHRASES, TALK_OPENERS, TALK_PHRASES
 
 
 def test_unknown_roleplay_is_404(client):
@@ -29,6 +29,25 @@ def test_routes_need_token(settings, engine, fake_voice, fake_whisper):
     for path in ["/talks", "/talks/000000000000/turns", "/talks/000000000000/end",
                  "/talks/000000000000/lines/1/drop"]:
         assert c.post(path).status_code == 401
+
+
+def test_each_home_gives_the_next_opening(client):
+    # spec home-greeting-variety: the app asks /home once per start, so each start hears the next pair
+    heard = []
+    for _ in range(len(HOME_OPENINGS) + 1):
+        lines = client.get("/home").json()["lines"]
+        heard.append((lines["greeting"]["text"], lines["ask_mode"]["text"]))
+        assert lines["ask_again"]["text"] == HOME_PHRASES["ask_again"]
+    assert heard == [*HOME_OPENINGS, HOME_OPENINGS[0]]
+
+
+def test_homes_at_the_same_time_get_different_openings(client):
+    from concurrent.futures import ThreadPoolExecutor
+
+    n = len(HOME_OPENINGS)
+    with ThreadPoolExecutor(n) as pool:
+        got = list(pool.map(lambda _: client.get("/home").json()["lines"]["greeting"]["text"], range(n)))
+    assert sorted(got) == sorted(g for g, _ in HOME_OPENINGS)
 
 
 def test_home_lists_fixed_lines(client):
