@@ -1,8 +1,8 @@
-# 첫 화면 인사 다섯 가지 Implementation Plan
+# 첫 화면 인사 세 가지 Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 앱을 켤 때마다 라이언이 다섯 묶음 중 다음 인사와 질문을 하게 한다.
+**Goal:** 앱을 켤 때마다 라이언이 세 묶음 중 다음 인사와 질문을 하게 한다.
 
 **Architecture:** 서버의 첫 화면 문장을 묶음 목록 `HOME_OPENINGS`와 돌아올 때 질문 `HOME_PHRASES`로 나눈다. `/home`이 불릴 때마다 `Engine.home_opening()`이 다음 묶음을 주고, 차례는 `Store`가 `home.json`에 적는다. 앱은 고치지 않는다.
 
@@ -36,11 +36,11 @@
 - `Store.load_home() -> int`, `Store.save_home(next_: int) -> None`. `load_talk`/`save_talk`과 읽기 코드를 함께 쓴다.
 - `Engine.home_opening() -> tuple[Said, Said]`: 다음 묶음을 주고 차례를 하나 올린다.
 
-- [ ] 시험을 먼저 쓴다: 스펙의 표와 같은 글, `/home` 여섯 번이 1, 2, 3, 4, 5, 1, 새 `Store`로 이어짐, 깨진 파일, `OSError`, 겹친 요청, 소리 열쇠와 `fixed_keys()`.
+- [ ] 시험을 먼저 쓴다: 스펙의 표와 같은 글, `/home` 네 번이 1, 2, 3, 1, 새 `Store`로 이어짐, 깨진 파일, `OSError`, 겹친 요청, 소리 열쇠와 `fixed_keys()`.
 - [ ] `cd server && uv run pytest -q tests/test_phrases.py tests/test_store.py tests/test_engine.py tests/test_picks.py tests/test_api.py`가 새 이름이 없어 실패하는 것을 본다.
 - [ ] 위 인터페이스대로 구현하고 `/home`을 `async def`로 바꾼다.
 - [ ] 서버 시험 전체가 통과한다.
-- [ ] 커밋: `feat(server): rotate five ryan greetings on the first screen`
+- [ ] 커밋: `feat(server): rotate three ryan greetings on the first screen`
 
 ### Task 2: 문서
 
@@ -49,6 +49,6 @@
 
 ### Task 3: 시험 서버와 에뮬레이터
 
-- [ ] 8792에 데이터 사본으로 띄워 `/home`을 여섯 번 받아 순서를 보고, 새 소리를 받아쓰기로 확인한다.
-- [ ] main에 알린 뒤 에뮬레이터에서 다섯 묶음의 화면과 돌아올 때 질문을 본다.
+- [ ] 8792에 데이터 사본으로 띄워 `/home`을 네 번 받아 순서를 보고, 새 소리를 받아쓰기로 확인한다.
+- [ ] main에 알린 뒤 에뮬레이터에서 세 묶음의 화면과 돌아올 때 질문을 본다.
 - [ ] 시험 서버를 끄고 데이터 사본을 지운다.
