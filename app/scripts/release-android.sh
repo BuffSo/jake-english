@@ -46,6 +46,9 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 OUT_DIR="android/app/build/outputs/apk/release"
 rm -rf "./${OUT_DIR:?}"
 
+# the packages main's package-lock.json names: the original folder's node_modules may predate a merged dependency,
+# and a stale one fails the bundle or builds the old version of a package
+npm ci
 npx expo prebuild -p android --no-install
 
 VERSION_CODE="$(awk '$1 == "versionCode" && $2 ~ /^[0-9]+$/ { print $2; exit }' android/app/build.gradle)"
