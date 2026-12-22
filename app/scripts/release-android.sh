@@ -18,7 +18,29 @@ if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
   exit 1
 fi
 
-export JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home -v 17)}"
+# the live server (no --data-dir) gets only what is merged: a worktree has server/.env copied in, so a feature
+# branch would otherwise pass every check and reach phones before review
+DATA_DIR_GIVEN=0
+for arg in "$@"; do
+  if [[ "$arg" == --data-dir || "$arg" == --data-dir=* ]]; then DATA_DIR_GIVEN=1; fi
+done
+if [[ "$DATA_DIR_GIVEN" == 0 ]]; then
+  BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+  if [[ "$BRANCH" != main ]]; then
+    echo "올리지 않았다: 실제 서버에는 main만 올린다 (지금 $BRANCH). 시험 서버는 --data-dir를 준다." >&2
+    exit 1
+  fi
+  if [[ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]]; then
+    echo "올리지 않았다: main이 origin/main과 다르다. 머지한 것을 fast-forward한 뒤 올린다." >&2
+    exit 1
+  fi
+fi
+
+# java_home on its own line: inside "${JAVA_HOME:-$(...)}" its failure would not stop set -e
+if [[ -z "${JAVA_HOME:-}" ]]; then
+  JAVA_HOME="$(/usr/libexec/java_home -v 17)"
+fi
+export JAVA_HOME
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 
 OUT_DIR="android/app/build/outputs/apk/release"
