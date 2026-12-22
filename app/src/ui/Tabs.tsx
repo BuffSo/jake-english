@@ -39,6 +39,7 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
     shadowOffset: { width: 0, height: 1 },
   },
-  label: { fontSize: 16, color: colors.sub },
+  // 15, not 16: three tabs, 「모아 둔 문장 12」 included, on one line at 360dp (spec talk-history 1)
+  label: { fontSize: 15, color: colors.sub },
   onLabel: { color: colors.text, fontWeight: "600" },
 });

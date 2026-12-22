@@ -14,6 +14,7 @@ import { HomeScreen } from "./src/screens/HomeScreen";
 import { ReviewScreen } from "./src/screens/ReviewScreen";
 import { RoleplayScreen } from "./src/screens/RoleplayScreen";
 import { SituationScreen } from "./src/screens/SituationScreen";
+import { TalkHistoryScreen } from "./src/screens/TalkHistoryScreen";
 import { TalkScreen } from "./src/screens/TalkScreen";
 import { laterPictures } from "./src/ui/faces";
 import { Preload } from "./src/ui/Preload";
@@ -64,9 +65,12 @@ export default function App() {
         onBack={() => dispatch({ type: "home" })}
       />
     );
-  } else if (state.screen === "past" || state.screen === "saved") {
-    // the two tabs of 「복습하기」: one screen, so switching tabs keeps it (spec review-screens 2)
+  } else if (state.screen === "past" || state.screen === "talks" || state.screen === "saved") {
+    // the three tabs of 「복습하기」: one screen, so switching tabs keeps it (spec review-screens 2, talk-history 1)
     screen = <ReviewScreen tab={state.screen} dispatch={dispatch} />;
+  } else if (state.screen === "talkView" && state.talk) {
+    // a past free talk opened from 「지난 대화」, keyed by talk so its bubbles and name start afresh (spec talk-history 5)
+    screen = <TalkHistoryScreen key={state.talk.id} row={state.talk} sounds={sounds} dispatch={dispatch} />;
   } else if (state.screen === "talk") {
     // the free talk keeps its own flow (`flow/talk.ts`); back, 「끝」 and a talk with nothing said go home
     // Sohee's faces for her chance come from /home, as the thinking faces do (none from an older server)
