@@ -131,6 +131,17 @@ class TalkHistory:
         items = store.load_saved()
         return [row(rp, store.rec_count(rp.id), len(saved_on(rp, items))) for rp in talks]
 
+    def row_of(self, rp_id: str) -> dict:
+        """One past talk's row, without naming it: a screen that needs the row again (spec talk-history 9) must not
+        call Claude. NotFound: not on the list (see `listed`)."""
+        from .engine import NotFound  # imported here, like `_keep` in `_name_task`
+
+        rp = self.engine.load(rp_id)
+        if not listed(rp):
+            raise NotFound(rp_id)
+        store = self.engine.store
+        return row(rp, store.rec_count(rp_id), len(saved_on(rp, store.load_saved())))
+
     def _listed(self) -> list[Roleplay]:
         return sorted(filter(listed, self.engine.store.all()), key=lambda rp: rp.created, reverse=True)
 
