@@ -247,3 +247,43 @@ test("Sohee chance calls use the talk hint routes", async () => {
     "GET /talks/x/lines/3/hint/three",
   ]);
 });
+
+describe("app update (spec app-auto-update)", () => {
+  const latest = require("../../../contract/app-latest.json");
+
+  test("latestApp reads the newest version with the token", async () => {
+    const f = jest.fn(async () => json(200, latest));
+    expect(await makeApi(URL, TOKEN, f as never, noFile).latestApp()).toEqual(latest);
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`${URL}/app-update/latest`);
+    expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`);
+  });
+
+  test("an older server (404) is null", async () => {
+    const f = jest.fn(async () => json(404, { code: "not_found", say: null }));
+    expect(await makeApi(URL, TOKEN, f as never, noFile).latestApp()).toBeNull();
+  });
+
+  test("offline is null", async () => {
+    const f = jest.fn(async () => {
+      throw new TypeError("Network request failed");
+    });
+    expect(await makeApi(URL, TOKEN, f as never, noFile).latestApp()).toBeNull();
+  });
+
+  test("a wrong shape is null", async () => {
+    const f = jest.fn(async () => json(200, { versionCode: "new" }));
+    expect(await makeApi(URL, TOKEN, f as never, noFile).latestApp()).toBeNull();
+  });
+
+  test("a body that is not JSON is null", async () => {
+    const res = { ok: true, status: 200, json: async () => JSON.parse("<html>") } as unknown as Response;
+    expect(await makeApi(URL, TOKEN, (async () => res) as never, noFile).latestApp()).toBeNull();
+  });
+
+  test("apkUrl and authHeaders", () => {
+    const api = makeApi(URL, TOKEN, jest.fn() as never, noFile);
+    expect(api.apkUrl(515040)).toBe(`${URL}/app-update/apk/515040`);
+    expect(api.authHeaders).toEqual({ Authorization: `Bearer ${TOKEN}` });
+  });
+});

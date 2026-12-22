@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from pydantic import BaseModel, Field, model_validator
 
-from . import topics
+from . import app_update, topics
 from .hints import hide_unshown  # every answer with lines goes through it (spec free-talk-design 9)
 from .auth import RequestGuard, token_checker
 from .claude import ClaudeUnavailable
@@ -210,6 +210,22 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
         if name not in ASSETS or not path.is_file():
             raise ApiError(404, "not_found")
         return FileResponse(path, media_type="image/png")
+
+    # The app's own updates (spec app-auto-update). Read from disk on every request: publishing needs no restart.
+    @router.get("/app-update/latest")
+    def app_latest() -> dict:
+        latest = app_update.read_latest(app_update.update_dir(settings.data_dir))
+        if latest is None:
+            raise ApiError(404, "not_found")
+        return latest.model_dump()
+
+    # le: Android's largest versionCode; a longer number would reach the file system as a too-long name (a 500)
+    @router.get("/app-update/apk/{version_code}")
+    def app_apk(version_code: int = PathParam(ge=1, le=2_100_000_000)):
+        path = app_update.update_dir(settings.data_dir) / app_update.apk_name(version_code)
+        if not path.is_file():
+            raise ApiError(404, "not_found")
+        return FileResponse(path, media_type="application/vnd.android.package-archive")
 
     @router.get("/audio/{key}")
     async def sound(key: str = PathParam(pattern=KEY), rate: float = Query(1.0)):
