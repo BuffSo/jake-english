@@ -87,7 +87,8 @@ export function TalkHistoryScreen({ row, sounds, dispatch }: Props) {
   const order = useMemo(() => practiceOrder(bubbleList, fixes), [bubbleList, fixes]);
   // to the roleplay's practice screen; a second tap is ignored there (`practiseTalk` is only taken from this screen)
   function practise(lines: number[]) {
-    if (!rp) return;
+    // not while a delete is on its way: leaving would drop its answer, and a deleted talk has no line to practise
+    if (!rp || deleteGate.busy) return;
     sounds.clear();
     dispatch({ type: "practiseTalk", roleplay: withName(rp, name), order: lines, row: { ...shown, title: name } });
   }
