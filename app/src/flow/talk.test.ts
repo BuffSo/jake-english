@@ -543,3 +543,10 @@ test("the words over 🎤: tap it first on my first turn, say the sentence when 
   expect(micHint(recording)).toBeNull();
   expect(micHint(run(recording, { type: "recordStop" }))).toBeNull();
 });
+
+// a kept record holds only the starred sentences of a deleted talk, so the line above is not what came before
+test("a kept record shows no line before", () => {
+  const rp = withLines([L(0, "ryan", "reply"), L(1, "user", "turn"), L(2, "user", "fix")]);
+  expect(savedBefore({ ...rp, kept: true }, rp.lines[1])).toBeUndefined();
+  expect(savedBefore({ ...rp, kept: true }, rp.lines[2])).toBeUndefined();
+});

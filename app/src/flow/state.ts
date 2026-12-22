@@ -1,14 +1,15 @@
 // Screen flow as a reducer, so taps that arrive at the wrong moment (double taps, taps while Ryan is
 // still talking) are ignored in one place.
 import type { ErrorCode } from "../api/client";
-import type { AttemptEvent, AttemptMode, HeardTry, Progress, Resume, Roleplay, Said, ScriptLine, TryRef } from "../api/types";
+import type { AttemptEvent, AttemptMode, HeardTry, Progress, Resume, Roleplay, Said, ScriptLine, TalkRow, TryRef } from "../api/types";
 import { passRecorded, recordedOf, resumeHistory, resumeSeen } from "./resume";
 import type { SituationStart } from "./situation";
 
-// past and saved: the two tabs of 「복습하기」 (spec review-screens 2; it was a menu of two buttons before). The last
+// past, saved and talks: the three tabs of 「복습하기」 (spec review-screens 2, talk-history; it was a menu of two buttons
+// before). talkView: a free talk opened again from the talks tab. The last
 // conversation of a past situation is the end screen with `past` set (spec review-practice 3). talk: the free talk and
 // its fixes, one screen with its own flow (`flow/talk.ts`, spec free-talk-design 2, 7).
-export type Screen = "home" | "situation" | "roleplay" | "end" | "past" | "saved" | "talk";
+export type Screen = "home" | "situation" | "roleplay" | "end" | "past" | "saved" | "talks" | "talkView" | "talk";
 export type Phase = "loading" | "ryan" | "ready" | "recording" | "evaluating" | "evaluated" | "error";
 // a learner bubble keeps the script line next to what was heard (spec roleplay-practice 2), its line number for
 // 「이 줄 다시」 (9), and the recording of that turn for 「🔊 내 녹음」 (spec three-line-listen 3). Its `text` is ""
@@ -74,6 +75,8 @@ export type State = {
   // the end screen shows a past situation's last conversation (spec review-practice 3); `roleplay` comes with
   // `pastLoaded`, newest run first
   past: { group: string; title: string } | null;
+  // the row of the free talk opened again (`talkView`)
+  talk: TalkRow | null;
   // where a roleplay started from 「다시 연습」 goes back to, and its end screen too (spec review-practice 9)
   returnTo: State | null;
   beforeOpen: boolean; // the line before, in saved-sentence practice: hidden until asked (spec review-practice 7)
@@ -121,6 +124,9 @@ export type Action =
   | { type: "openTalk" }
   | { type: "openPast" }
   | { type: "openSaved" }
+  | { type: "openTalks" }
+  | { type: "openTalkRun"; row: TalkRow }
+  | { type: "talkDeleted" }
   | { type: "openPastRun"; group: string; title: string }
   | { type: "pastLoaded"; roleplay: Roleplay }
   | { type: "startSaved"; runs: Roleplay[]; order: number[] }
@@ -152,6 +158,7 @@ export const initial: State = {
   closingPlayed: false,
   history: [],
   past: null,
+  talk: null,
   returnTo: null,
   beforeOpen: false,
   situationFrom: null,
@@ -322,9 +329,11 @@ export function reduce(s: State, a: Action): State {
       return { ...initial };
     case "back":
       // the on-screen back button and the phone's back key: the screen before this one
-      // 「복습하기」 goes home from either tab: switching tabs is not a step back (spec review-screens 2)
+      // 「복습하기」 goes home from any tab: switching tabs is not a step back (spec review-screens 2)
       // the free talk goes home without asking and is not resumed (spec free-talk-design 2)
-      if (s.screen === "situation" || s.screen === "past" || s.screen === "saved" || s.screen === "talk") return { ...initial };
+      if (s.screen === "situation" || s.screen === "past" || s.screen === "saved" || s.screen === "talks" || s.screen === "talk")
+        return { ...initial };
+      if (s.screen === "talkView") return { ...initial, screen: "talks" };
       if (s.screen === "roleplay" && s.practice) return leavePractice(s);
       if ((s.screen === "roleplay" || s.screen === "end") && s.returnTo) return restore(s.returnTo);
       if (s.screen === "end" && s.past) return { ...initial, screen: "past" };
@@ -509,11 +518,16 @@ export function reduce(s: State, a: Action): State {
       // tap of a double tap on the card finds the talk open already, so one talk is made on the Mac.
       return s.screen === "home" ? { ...initial, screen: "talk" } : s;
     case "openPast":
-    case "openSaved": {
+    case "openSaved":
+    case "openTalks": {
       // the tabs, taken only on 「복습하기」
-      const tab = a.type === "openPast" ? "past" : "saved";
-      return s.screen === "past" || s.screen === "saved" ? { ...initial, screen: tab } : s;
+      const tab = a.type === "openPast" ? "past" : a.type === "openSaved" ? "saved" : "talks";
+      return s.screen === "past" || s.screen === "saved" || s.screen === "talks" ? { ...initial, screen: tab } : s;
     }
+    case "openTalkRun":
+      return s.screen === "talks" ? { ...initial, screen: "talkView", talk: a.row } : s;
+    case "talkDeleted":
+      return s.screen === "talkView" ? { ...initial, screen: "talks" } : s;
     case "openPastRun":
       if (s.screen !== "past") return s;
       return { ...initial, screen: "end", past: { group: a.group, title: a.title }, closingPlayed: true };

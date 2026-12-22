@@ -281,7 +281,10 @@ export function talkReduce(s: TalkState, a: TalkAction): TalkState {
 // (`fix.of`, like the server's `fixes.line_before`), any other line the one right before it. Ryan's `help` lines (his
 // fixed English after a Korean turn) are not part of the talk, so they are walked past: the fix goes back to Ryan's
 // reply. A dropped line (spec talk-resay 3) is walked past too.
+// A kept record holds only the starred sentences of a deleted talk, so the line above is another starred one, not what
+// came before: it shows none (spec talk-history, 「보관 기록」).
 export function savedBefore(rp: Roleplay, line: ScriptLine): ScriptLine | undefined {
+  if (rp.kept) return undefined;
   let at = (line.fix ? line.fix.of : line.idx) - 1;
   const skip = (l: ScriptLine) => l.dropped === true || (line.fix ? !(l.speaker === "ryan" && l.kind !== "help") : l.kind === "help");
   while (at >= 0 && rp.lines[at] && skip(rp.lines[at])) at -= 1;
