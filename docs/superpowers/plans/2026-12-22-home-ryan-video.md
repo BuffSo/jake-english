@@ -33,7 +33,7 @@
 
 ## expo-video에서 확인한 것 (58.0.14의 문서와 소스, 다시 조사하지 않아도 된다)
 
-- **만들기와 치우기:** `useVideoPlayer(source, setup)`은 화면 조각이 사라질 때 플레이어를 스스로 놓고(`release`), 그때 소리도 멈춘다. 놓은 뒤에 `pause()`를 부르면 오류가 날 수 있다. 훅의 치우기가 먼저 돌므로, 우리 치우기 코드에서는 타이머만 지우고 플레이어를 부르지 않는다.
+- **만들기와 치우기:** `useVideoPlayer(source, setup)`은 화면 조각이 사라질 때 플레이어를 스스로 놓고(`release`), 그때 소리도 멈춘다. 놓는 것은 우리 치우기 코드가 돈 뒤다(리뷰에서 바로잡음). 그래도 소리는 놓을 때 멈추니 우리 치우기에서는 타이머만 지운다.
 - **준비됨 신호:** `VideoView`의 `onFirstFrameRender`. 첫 장면이 실제로 그려진 때다. 주소가 바뀌면 다시 올 수 있다. 플레이어의 `statusChange`는 `idle`, `loading`, `readyToPlay`, `error`를 주는데, `readyToPlay`는 그려지기 전이라 전환에 쓰지 않는다.
 - **끝과 오류:** 끝은 `playToEnd`, 오류는 `statusChange`의 `status === "error"`. 듣기는 `expo`의 `useEventListener(player, 이름, cb)`.
 - **보이는 면:** 안드로이드 기본은 `surfaceView`이고 투명도와 둥근 모서리가 먹지 않을 수 있다. `surfaceType="textureView"`를 쓴다. 띄운 뒤 바꾸지 않는다. `useExoShutter`는 기본(false)이라 첫 장면 전에 검은 막이 없다.
