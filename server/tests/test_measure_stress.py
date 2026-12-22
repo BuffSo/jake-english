@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import os
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -134,6 +135,20 @@ def test_records_are_split_into_chunks(data):
                                                  out.mkdir(parents=True))
     run(data, fake, chunk=1)
     assert len(fake.labs) == 2 and not tmp_left(data)
+
+
+def test_a_talk_deleted_while_measuring_gets_no_values(data):
+    """The record goes between the pending list and the write: the fake align deletes it (spec 6)."""
+    fake = Fake()
+
+    def align(mfa_env, corpus, out, work):
+        fake.align(mfa_env, corpus, out, work)
+        shutil.rmtree(data / "roleplays" / RP)
+
+    counts = run(data, fake, align=align)
+    assert not (data / "stress" / RP).exists()
+    assert counts["measured"] == 0 and counts["unaligned"] == 0 and counts["failed"] == 0
+    assert not tmp_left(data)
 
 
 def tree_hashes(root: Path) -> dict[str, str]:

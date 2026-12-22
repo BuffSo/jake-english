@@ -7,7 +7,8 @@ Reads JE_DATA_DIR (the server's app data folder) and JE_MFA_ENV (the micromamba 
 from the repository's .env, server/.env and the environment, like the server. It stops when the app was used in the
 last 10 minutes unless --now is given.
 
-Records and recordings are only read. Values go to {data}/stress/{id}/{idx}-{n}.json. WAV copies and MFA's work go to
+Records and recordings are only read. A talk deleted while it is being measured gets no values: its record is
+checked just before they are written. Values go to {data}/stress/{id}/{idx}-{n}.json. WAV copies and MFA's work go to
 {data}/tmp/stress-<pid>-<n>/ and are deleted when done, also on failure, Ctrl-C, SIGHUP and SIGTERM; folders left by a
 run that was killed outright (SIGKILL, power cut) are deleted by the next run. MFA and the feature script run at background priority
 (taskpolicy -b) with one job.
@@ -113,6 +114,8 @@ def _chunk(data_dir: Path, jobs: list[stress.Job], mfa_env: Path, work: Path, al
         if job.key in found.get("failed", []):  # the feature script could not measure it: no values, tried again
             _failed(counts, "stress features")
             counts["unmeasured"].append(job)
+            continue
+        if not (data_dir / "roleplays" / job.rp_id / "roleplay.json").exists():  # deleted while measuring: no values
             continue
         aligned = found["files"].get(job.key)
         record = stress.build(job, aligned, {**tools, "praat": found.get("praat", "")}, measured)
