@@ -116,6 +116,12 @@ def test_apk_missing_is_404(client, folder):
     assert r.json()["code"] == "not_found"
 
 
+def test_apk_very_long_number_is_refused_not_500(client, folder):
+    # a 300-digit number made Path.is_file() raise "File name too long" (a 500)
+    r = client.get("/app-update/apk/" + "9" * 300)
+    assert r.status_code in (404, 422)
+
+
 @pytest.mark.parametrize("path", ["..%2Flatest.json", "../latest.json", "abc", "0", "-1", "1.5"])
 def test_apk_rejects_non_number(client, folder, path):
     (folder / "latest.json").write_text(json.dumps(EXAMPLE), encoding="utf-8")

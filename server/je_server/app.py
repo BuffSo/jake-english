@@ -219,8 +219,9 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
             raise ApiError(404, "not_found")
         return latest.model_dump()
 
+    # le: Android's largest versionCode; a longer number would reach the file system as a too-long name (a 500)
     @router.get("/app-update/apk/{version_code}")
-    def app_apk(version_code: int = PathParam(ge=1)):
+    def app_apk(version_code: int = PathParam(ge=1, le=2_100_000_000)):
         path = app_update.update_dir(settings.data_dir) / app_update.apk_name(version_code)
         if not path.is_file():
             raise ApiError(404, "not_found")
