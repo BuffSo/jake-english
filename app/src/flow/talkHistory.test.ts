@@ -1,6 +1,6 @@
 import type { Roleplay, SavedItem, ScriptLine, TalkRow } from "../api/types";
 import talk from "../../../contract/talk.json";
-import { deleteNotice, historyBubbles, historyFixes, nameToSave, rowTitle, rowWhen, savedOnTalk } from "./talkHistory";
+import { deleteNotice, historyBubbles, historyFixes, nameToSave, orderFrom, practiceOrder, rowTitle, rowWhen, savedOnTalk } from "./talkHistory";
 
 const rp = talk as unknown as Roleplay;
 const line = (idx: number, over: Partial<ScriptLine>): ScriptLine => ({
@@ -53,6 +53,39 @@ test("the corrected sentences, in line order, without dropped ones", () => {
     withLines([line(2, { kind: "fix" }), line(0, { kind: "reply" }), line(1, { kind: "fix" }), line(3, { kind: "fix", dropped: true })]),
   );
   expect(fixes.map((l) => l.idx)).toEqual([1, 2]);
+});
+
+// spec talk-history 9
+test("practiceOrder goes Ryan, his sentence to say, then the fixes", () => {
+  const talk = withLines([
+    line(0, { kind: "reply" }),
+    line(1, { speaker: "user", kind: "turn" }),
+    line(2, { kind: "reply" }),
+    line(3, { speaker: "user", kind: "say" }),
+    line(4, { speaker: "user", kind: "turn" }),
+    line(5, { speaker: "user", kind: "fix" }),
+    line(6, { speaker: "user", kind: "fix" }),
+  ]);
+  expect(practiceOrder(historyBubbles(talk), historyFixes(talk))).toEqual([0, 2, 3, 5, 6]);
+});
+
+test("practiceOrder leaves out what the talk does not show", () => {
+  const talk = withLines([
+    line(0, { kind: "reply" }),
+    line(1, { speaker: "user", kind: "turn", dropped: true }),
+    line(2, { kind: "reply", dropped: true }),
+    line(3, { speaker: "user", kind: "say", dropped: true }), // the Mac drops it with its reply
+    line(4, { speaker: "user", kind: "ask" }),
+    line(5, { kind: "help" }), // an old record's fixed line
+    line(6, { kind: "reply" }),
+    line(7, { speaker: "user", kind: "fix", dropped: true }),
+  ]);
+  expect(practiceOrder(historyBubbles(talk), historyFixes(talk))).toEqual([0, 6]);
+});
+
+test("orderFrom starts at the line tapped", () => {
+  expect(orderFrom([0, 2, 3, 5], 3)).toEqual([3, 5]);
+  expect(orderFrom([0, 2], 9)).toEqual([]);
 });
 
 const row: TalkRow = {

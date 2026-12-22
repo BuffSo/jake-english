@@ -27,12 +27,13 @@ export type Bubble = {
 // Practice: the learner's lines again (mine) or Ryan's lines to follow (shadow), in order. From the end screen it
 // goes back to the end; from a past bubble in the roleplay (one line) it goes back to the roleplay (spec 9).
 // 「이 줄 다시」 is mine with one line. From the saved list (spec review-practice 7) each line may belong to another
-// roleplay: `runs[i]` is the roleplay of `order[i]`, and `kind` follows the line on screen.
+// roleplay: `runs[i]` is the roleplay of `order[i]`, and `kind` follows the line on screen. From an opened past talk
+// (spec talk-history 9) the lines are all of one record, `kind` follows the line too, and it ends on that talk.
 export type Practice = {
   kind: "mine" | "shadow";
   order: number[];
   at: number;
-  from: "end" | "roleplay" | "saved";
+  from: "end" | "roleplay" | "saved" | "talk";
   runs?: Roleplay[];
 };
 
@@ -75,7 +76,7 @@ export type State = {
   // the end screen shows a past situation's last conversation (spec review-practice 3); `roleplay` comes with
   // `pastLoaded`, newest run first
   past: { group: string; title: string } | null;
-  // the row of the free talk opened again (`talkView`)
+  // the row of the free talk opened again (`talkView`), kept through a practice of its lines to come back to
   talk: TalkRow | null;
   // where a roleplay started from 「다시 연습」 goes back to, and its end screen too (spec review-practice 9)
   returnTo: State | null;
@@ -127,6 +128,7 @@ export type Action =
   | { type: "openTalks" }
   | { type: "openTalkRun"; row: TalkRow }
   | { type: "talkDeleted" }
+  | { type: "practiseTalk"; roleplay: Roleplay; order: number[] }
   | { type: "openPastRun"; group: string; title: string }
   | { type: "pastLoaded"; roleplay: Roleplay }
   | { type: "startSaved"; runs: Roleplay[]; order: number[] }
@@ -248,6 +250,7 @@ function moveOn(s: State, idx: number, history: Bubble[]): State {
 function leavePractice(s: State): State {
   if (s.practice?.from === "roleplay" && s.beforePractice) return { ...s.beforePractice, practiceNo: s.practiceNo };
   if (s.practice?.from === "saved") return { ...initial, screen: "saved" };
+  if (s.practice?.from === "talk") return { ...initial, screen: "talkView", talk: s.talk };
   return { ...s, ...freshTurn, screen: "end", practice: null, mode: "turn" };
 }
 
@@ -261,7 +264,8 @@ function kindAt(rp: Roleplay, idx: number): "mine" | "shadow" {
   return line ? kindOf(line) : "mine";
 }
 
-// The next line of a practice, or out of it after the last. A saved-sentence practice may move to another roleplay.
+// The next line of a practice, or out of it after the last. In a saved-sentence or talk practice Ryan's lines and mine
+// are mixed, and a saved-sentence practice may move to another roleplay.
 function advance(s: State): State {
   const p = s.practice!;
   const at = p.at + 1;
@@ -269,9 +273,10 @@ function advance(s: State): State {
   const idx = p.order[at];
   // one line at a time: the screen shows the line being practised, not what came before
   const next = { ...s, ...freshTurn, practice: { ...p, at }, idx, history: [], phase: "loading" as const, line: null };
-  if (p.from !== "saved" || !p.runs) return next;
-  const kind = kindAt(p.runs[at], idx);
-  return { ...next, roleplay: p.runs[at], practice: { ...p, at, kind }, mode: kind === "shadow" ? "shadow" : "practice" };
+  const rp = p.from === "talk" ? s.roleplay : p.runs?.[at];
+  if (!rp) return next; // lines of one kind, from the end screen
+  const kind = kindAt(rp, idx);
+  return { ...next, roleplay: rp, practice: { ...p, at, kind }, mode: kind === "shadow" ? "shadow" : "practice" };
 }
 
 // Back to where 「이 상황 다시 하기」 was pressed. A practice comes back to its line, loaded and heard afresh.
@@ -372,8 +377,8 @@ export function reduce(s: State, a: Action): State {
         progress: a.progress ?? s.progress,
       };
     case "lineMissing":
-      // a saved sentence whose line is gone is skipped, not the end of a roleplay
-      if (s.practice?.from === "saved") return advance(s);
+      // a saved sentence or a talk's line that is gone is skipped, not the end of a roleplay
+      if (s.practice?.from === "saved" || s.practice?.from === "talk") return advance(s);
       return { ...s, screen: "end" };
     case "ryanDone":
       if (s.phase !== "ryan" || !s.line) return s;
@@ -528,6 +533,22 @@ export function reduce(s: State, a: Action): State {
       return s.screen === "talks" ? { ...initial, screen: "talkView", talk: a.row } : s;
     case "talkDeleted":
       return s.screen === "talkView" ? { ...initial, screen: "talks" } : s;
+    case "practiseTalk": {
+      // only from the opened talk, so the second tap of a double tap starts nothing (spec talk-history 9)
+      if (s.screen !== "talkView" || a.order.length === 0) return s;
+      const kind = kindAt(a.roleplay, a.order[0]);
+      return {
+        ...initial,
+        screen: "roleplay",
+        roleplay: a.roleplay,
+        talk: s.talk,
+        mode: kind === "shadow" ? "shadow" : "practice",
+        practice: { kind, order: a.order, at: 0, from: "talk" },
+        practiceNo: s.practiceNo + 1,
+        idx: a.order[0],
+        phase: "loading",
+      };
+    }
     case "openPastRun":
       if (s.screen !== "past") return s;
       return { ...initial, screen: "end", past: { group: a.group, title: a.title }, closingPlayed: true };

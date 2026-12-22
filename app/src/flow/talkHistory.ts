@@ -35,6 +35,20 @@ export function historyFixes(rp: Roleplay): ScriptLine[] {
   return rp.lines.filter((l) => l.kind === "fix" && !l.dropped).sort((a, b) => a.idx - b.idx);
 }
 
+// Spec 9: following along goes in the order of the talk: Ryan's lines, the sentence he gave to say right after its
+// line, then the corrected sentences; my own bubbles are not practised. Made from the bubbles, so what the screen does
+// not show is not practised either.
+export function practiceOrder(bubbles: TalkBubble[], fixes: ScriptLine[]): number[] {
+  const said = bubbles.flatMap((b) => (b.kind === "ryan" ? [b.idx, ...(b.say ? [b.say.idx] : [])] : []));
+  return [...said, ...fixes.map((l) => l.idx)];
+}
+
+// from the line tapped to the end (spec 9); [] for a line that is not practised
+export function orderFrom(order: number[], idx: number): number[] {
+  const at = order.indexOf(idx);
+  return at < 0 ? [] : order.slice(at);
+}
+
 // what I first said stands in for a talk that has no name yet (spec 2)
 export function rowTitle(row: TalkRow): string {
   return row.title ?? `“${row.first}”`;

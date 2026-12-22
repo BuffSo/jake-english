@@ -1,4 +1,5 @@
 import roleplayJson from "../../../contract/roleplay.json";
+import talkJson from "../../../contract/talk.json";
 import type { Resume, Roleplay, ScriptLine, TalkRow } from "../api/types";
 import { resumeHistory, resumeSeen } from "./resume";
 import { canReplay, canSkip, initial, leaveAction, leavesScreen, mayListen, messageIsError, MIC_FAILED, modelKey, movesPlace, NO_SPEECH, notifiesSkip, practiceFor, reduce, showMicHint, type State } from "./state";
@@ -1110,4 +1111,49 @@ test("a talk is opened only from the list, and only an opened talk is deleted", 
   expect(reduce(past, { type: "openTalkRun", row })).toBe(past);
   const list: State = { ...initial, screen: "talks" };
   expect(reduce(list, { type: "talkDeleted" })).toBe(list);
+});
+
+describe("talk practice (spec talk-history 9)", () => {
+  const talk = talkJson as unknown as Roleplay;
+  const reply = talk.lines[0] as ScriptLine;
+  const fix = talk.lines[7] as ScriptLine;
+  const opened = reduce({ ...initial, screen: "talks" }, { type: "openTalkRun", row });
+  const practise = { type: "practiseTalk" as const, roleplay: talk, order: [0, 7] };
+  const started = reduce(opened, practise);
+
+  test("practiseTalk is taken on an opened talk only, with lines", () => {
+    for (const s of [{ ...initial, screen: "talks" as const }, at("ready"), initial]) {
+      expect(reduce(s, practise)).toBe(s);
+    }
+    expect(reduce(opened, { ...practise, order: [] })).toBe(opened);
+    expect(reduce(started, practise)).toBe(started); // the second tap of a double tap
+  });
+
+  test("a talk practice follows Ryan in shadow and says my lines", () => {
+    expect(started).toMatchObject({ screen: "roleplay", mode: "shadow", idx: 0, phase: "loading", talk: row, practiceNo: opened.practiceNo + 1 });
+    expect(started.roleplay).toBe(talk);
+    expect(started.practice).toEqual({ kind: "shadow", order: [0, 7], at: 0, from: "talk" });
+    const loaded = reduce(started, { type: "lineLoaded", line: reply });
+    expect(loaded.phase).toBe("ready");
+    const next = reduce(loaded, { type: "skip" });
+    expect(next).toMatchObject({ mode: "practice", idx: 7, phase: "loading", line: null });
+    expect(next.practice).toMatchObject({ kind: "mine", at: 1, from: "talk" });
+    expect(reduce(next, { type: "lineLoaded", line: fix }).phase).toBe("ready");
+  });
+
+  test("leaves a talk practice back to the talk it came from", () => {
+    const back = { ...initial, screen: "talkView", talk: row };
+    expect(reduce(started, { type: "back" })).toEqual(back);
+    expect(reduce(started, { type: "endPractice" })).toEqual(back);
+    let s = reduce(reduce(opened, { ...practise, order: [7] }), { type: "lineLoaded", line: fix });
+    s = reduce(reduce(s, { type: "recordStart" }), { type: "recordStop" });
+    s = reduce(s, { type: "event", e: { type: "done", next: 8, issues: 0 } as never });
+    expect(reduce(s, { type: "next" })).toEqual(back);
+  });
+
+  test("a missing line in a talk practice is skipped", () => {
+    const next = reduce(started, { type: "lineMissing" });
+    expect(next).toMatchObject({ screen: "roleplay", idx: 7, mode: "practice" });
+    expect(reduce(next, { type: "lineMissing" })).toEqual({ ...initial, screen: "talkView", talk: row });
+  });
 });
