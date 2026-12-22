@@ -1,4 +1,4 @@
-from je_server.phrases import HOME_PHRASES, PHRASES
+from je_server.phrases import HOME_OPENINGS, HOME_PHRASES, PHRASES
 
 
 def test_jake_is_the_one_who_recommends():
@@ -10,7 +10,8 @@ def test_jake_is_the_one_who_recommends():
 def test_greeting_does_not_name_the_learner():
     # 2026-11-05 the user: leave the name out (later it should be the signed-in person's name) and have Ryan
     # introduce himself instead
-    assert "Jake" not in HOME_PHRASES["greeting"] and "I'm Ryan" in HOME_PHRASES["greeting"]
+    for greeting, _ in HOME_OPENINGS:
+        assert "Jake" not in greeting and "Ryan" in greeting
 
 
 def test_asking_again_neither_greets_nor_assumes_a_finished_roleplay():
@@ -18,7 +19,7 @@ def test_asking_again_neither_greets_nor_assumes_a_finished_roleplay():
     # again. The app cannot tell why the learner came back (done, or left halfway), so no 「수고했어요」.
     again = HOME_PHRASES["ask_again"]
     assert "Hi" not in again and "Ryan" not in again and "job" not in again.lower()
-    assert again != HOME_PHRASES["ask_mode"]
+    assert again not in [question for _, question in HOME_OPENINGS]
 
 
 def test_topic_steps_have_ryans_lines():
@@ -32,12 +33,17 @@ def test_topic_steps_have_ryans_lines():
 def test_first_screen_lines_are_english():
     # spec home-greeting-english: Ryan greets and asks in English, so each start is a bit of English to hear; what to
     # practise, not how to talk (spec review-screens 1: 「복습하기」 is not a way of talking)
-    assert HOME_PHRASES == {
-        "greeting": "Hi, I'm Ryan. Good to see you again.",
-        "ask_mode": "What do you want to practice today?",
-        "ask_again": "What do you want to practice next?",
-    }
+    assert HOME_PHRASES == {"ask_again": "What do you want to practice next?"}
     assert not set(HOME_PHRASES) & set(PHRASES)
+
+
+def test_three_openings_in_the_order_the_user_picked():
+    # spec home-greeting-variety: three pairs taken in turn (user), none tied to the time of day (user)
+    assert HOME_OPENINGS == (
+        ("Hi, I'm Ryan. Good to see you again.", "What do you want to practice today?"),
+        ("Hi, it's Ryan. I'm glad you're here.", "What do you want to start with?"),
+        ("Hey, Ryan here. I'm ready when you are.", "What would you like to do first?"),
+    )
 
 
 def test_ryan_says_daehwa_not_roleplay():

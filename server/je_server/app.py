@@ -204,11 +204,15 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
             return f"/assets/{name}"
 
     @router.get("/home")
-    def home() -> dict:
+    async def home() -> dict:
+        # The app asks this once per start, so each ask takes Ryan's next greeting (spec home-greeting-variety). async,
+        # not run in a thread: two asks at the same time must not read the same turn.
         e = engine()
-        lines = ("greeting", "ask_mode", "ask_again", "ask_situation", "ask_recommend", "ask_topic", "ask_how",
-                 "ask_pick", "ask_describe")
-        return {"lines": {n: e.said(n).model_dump() for n in lines}, "topics": topics.public(),
+        greeting, question = e.home_opening()
+        lines = {"greeting": greeting, "ask_mode": question}
+        for n in ("ask_again", "ask_situation", "ask_recommend", "ask_topic", "ask_how", "ask_pick", "ask_describe"):
+            lines[n] = e.said(n)
+        return {"lines": {n: s.model_dump() for n, s in lines.items()}, "topics": topics.public(),
                 "images": {"front": picture("ryan-front.png"), "listening": picture("ryan-listening.png"),
                            "jake": picture("jake-front.png"),
                            "thinking": {who: [picture(n) for n in names] for who, names in THINKING.items()},

@@ -119,6 +119,25 @@ def test_talk_turn_is_kept(tmp_path):
     assert Store(tmp_path).load_talk() == 3
 
 
+def test_home_turn_is_kept_apart_from_the_talk_turn(tmp_path):
+    s = Store(tmp_path)
+    assert s.load_home() == 0
+    s.save_home(3)
+    assert Store(tmp_path).load_home() == 3 and s.load_talk() == 0
+
+
+def test_unreadable_home_file_starts_over(tmp_path):
+    s = Store(tmp_path)
+    for text in ("{not json", "[]", "{}", '{"next": -1}', '{"next": true}', '{"next": "2"}'):
+        (tmp_path / "home.json").write_text(text, encoding="utf-8")
+        assert s.load_home() == 0, text
+    (tmp_path / "home.json").write_bytes(b"\xff\xfe")
+    assert s.load_home() == 0
+    (tmp_path / "home.json").unlink()
+    (tmp_path / "home.json").mkdir()  # cannot be opened (OSError), like a file without permission
+    assert s.load_home() == 0
+
+
 def test_unreadable_talk_file_starts_over(tmp_path):
     s = Store(tmp_path)
     (tmp_path / "talk.json").write_text("{not json", encoding="utf-8")
