@@ -130,7 +130,10 @@ class Engine:
 
     @staticmethod
     def context(rp: Roleplay, idx: int) -> str:
-        if rp.lines[idx].fix is not None:
+        if rp.kept:
+            # saved sentences left of a deleted talk were not said one after another (spec talk-history 7)
+            near = []
+        elif rp.lines[idx].fix is not None:
             # a fix line stands in for the turn it fixes, so its 「앞 대사」 is Ryan's line before that turn and nothing
             # follows it (spec free-talk-design 8)
             before = line_before(rp, idx)
@@ -419,7 +422,10 @@ class Engine:
 
     async def _make_ko(self, rp_id: str, idx: int) -> str:
         rp, line = self.get_line(rp_id, idx)
-        if line.fix is not None:
+        if rp.kept:
+            # saved sentences left of a deleted talk were not said one after another (spec talk-history 7)
+            before, after = None, None
+        elif line.fix is not None:
             # a fix line stands in for the turn it fixes: Ryan's line before that turn, and nothing after (spec
             # free-talk-design 8 「앞 대사」)
             prev = line_before(rp, idx)
