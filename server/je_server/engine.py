@@ -23,7 +23,7 @@ from .models import Attempt, Draft, Issue, Mode, Roleplay, Said, Saved, ScriptLi
 from .sentences import NewSentence, SentenceBuffer
 from .threeline import settled
 from .tts import VoiceError
-from .phrases import PHRASES, SOHEE_PHRASES, TALK_OPENERS, TALK_PHRASES, TIPS
+from .phrases import HOME_PHRASES, PHRASES, SOHEE_PHRASES, TALK_OPENERS, TALK_PHRASES, TIPS
 from .prompts import TALK_SPEECH
 from .review import (first_try, group_of, kept_tries, latest_run, line_of, past_items, resume_start, said_on,
                      sentence_key, to_resume)
@@ -99,6 +99,9 @@ class Engine:
     # --- fixed phrases ------------------------------------------------------------------------
 
     def said(self, name: str) -> Said:
+        if name in HOME_PHRASES:  # the first screen's lines are English (spec home-greeting-english)
+            text = HOME_PHRASES[name]
+            return Said(text=text, audio=self.voice.key("ryan", "english", text))
         return self._ryan_said(PHRASES[name])
 
     def talk_said(self, name: str) -> Said:
@@ -131,8 +134,9 @@ class Engine:
         """The sounds no record points at, as (text, voice, lang): `warm` makes them, and deleting a talk keeps them
         (spec talk-history 8)."""
         return [*((text, "ryan", "korean") for text in [*PHRASES.values(), *TIPS]),
-                # a free talk's first questions and its fixed lines
-                *((text, "ryan", "english") for text in (*TALK_OPENERS, *TALK_PHRASES.values())),
+                # the first screen's lines, a free talk's first questions and its fixed lines
+                *((text, "ryan", "english")
+                  for text in (*HOME_PHRASES.values(), *TALK_OPENERS, *TALK_PHRASES.values())),
                 # Sohee chance's full sentence comes at once (no Claude call), so her line with it is made ahead too
                 (SOHEE_PHRASES["hint_full"], "sohee", "korean")]
 

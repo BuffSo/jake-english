@@ -1,10 +1,7 @@
-"""Things Ryan always says the same way. Made once in Ryan's Korean voice when the server starts."""
+"""Things Ryan always says the same way, made once when the server starts: Korean in Ryan's Korean voice, and the few
+English ones apart from them in his English voice."""
 
 PHRASES: dict[str, str] = {
-    "greeting": "안녕하세요, 라이언입니다. 오늘도 만나서 반가워요.",
-    "ask_mode": "오늘은 무엇을 연습해 볼까요?",
-    # coming back to the first screen: greeting and ask_mode play once, when the app starts (2026-11-06 user)
-    "ask_again": "이번에는 무엇을 연습해 볼까요?",
     "ask_situation": "어떤 상황으로 연습해 볼까요? 말하거나 써 주세요. 정하기 어려우면 제이크가 추천해 줄 거예요.",
     "ask_recommend": "제이크에게 상황을 하나 추천받아 볼까요?",
     # the situation screen's steps (spec situation-topics 2, 6). ask_situation stays for an app from before topics.
@@ -23,6 +20,16 @@ PHRASES: dict[str, str] = {
     "too_long": "녹음이 너무 길어요. 한 문장씩 짧게 말해 볼까요?",
     # free talk (spec free-talk-design 2): said when the talk had nothing to fix
     "talk_no_fixes": "이번 대화에서는 고칠 곳을 찾지 못했어요. 수고했어요.",
+}
+
+# Ryan's greeting and questions on the first screen: English, in Ryan's English voice, so each start of the app is a bit
+# of English to hear; his tips and feedback stay Korean (spec docs/superpowers/specs/2026-12-22-home-greeting-english-
+# design.md). Shown as they are, English only. The names are the ones `/home` gave when they were Korean.
+HOME_PHRASES: dict[str, str] = {
+    "greeting": "Hi, I'm Ryan. Good to see you again.",
+    "ask_mode": "What do you want to practice today?",
+    # coming back to the first screen: greeting and ask_mode play once, when the app starts (2026-11-06 user)
+    "ask_again": "What do you want to practice next?",
 }
 
 # Said in a free talk when its turn cannot be answered (spec free-talk-design 3, PR 2): English, in Ryan's English voice,

@@ -99,10 +99,22 @@ async def test_recommend_passes_turned_down(engine, fake_claude):
 
 
 async def test_fixed_phrases_are_checked(engine, fake_voice):
-    from je_server.phrases import PHRASES
+    from je_server.phrases import HOME_PHRASES, PHRASES
 
     await engine.warm()
-    assert set(PHRASES.values()) <= set(fake_voice.checked)
+    assert {*PHRASES.values(), *HOME_PHRASES.values()} <= set(fake_voice.checked)
+
+
+def test_home_lines_are_ryans_english_sound(engine, fake_voice):
+    # spec home-greeting-english: the first screen's greeting and questions in Ryan's English voice, made ahead and
+    # kept when a talk is deleted (fixed_keys)
+    from je_server.phrases import HOME_PHRASES
+
+    for name, text in HOME_PHRASES.items():
+        said = engine.said(name)
+        assert said.text == text and said.audio == fake_voice.key("ryan", "english", text)
+        assert said.audio in engine.fixed_keys()
+    assert engine.said("ask_topic").audio == fake_voice.key("ryan", "korean", "어떤 주제로 연습해 볼까요?")
 
 
 async def test_model_audio_starts_before_notes_finish(engine, fake_claude, fake_voice):
