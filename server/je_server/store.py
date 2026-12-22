@@ -1,4 +1,5 @@
-"""Records on the Mac, outside the repository (spec 「녹음과 기록」). Recordings are never deleted here."""
+"""Records on the Mac, outside the repository (spec 「녹음과 기록」). Recordings stay until the learner deletes a free
+talk (ADR-0017, `Store.remove`)."""
 from __future__ import annotations
 
 import json
@@ -13,6 +14,7 @@ from . import topics
 from .models import Roleplay, Saved
 
 ID = re.compile(r"^[0-9a-f]{12}$")
+REC = re.compile(r"\d+-\d+\.m4a")  # a recording; its play copy is `{idx}-{n}.play.m4a`
 log = logging.getLogger("je_server")
 
 
@@ -150,6 +152,10 @@ class Store:
         """The topic's latest situations, for Jake to avoid. A roleplay from before topics counts as 「그 밖의 상황」."""
         found = [(rp.created, rp.situation) for rp in self.all() if rp.kind != "talk" and (rp.topic or topics.OTHER) == topic]
         return [s for _, s in sorted(found, reverse=True)[:n]]
+
+    def rec_count(self, rp_id: str) -> int:
+        """How many recordings the record holds, play copies not counted. Creates no folder."""
+        return sum(1 for p in (self._dir(rp_id) / "rec").glob("*.m4a") if REC.fullmatch(p.name))
 
     def next_rec(self, rp_id: str, idx: int) -> tuple[int, Path]:
         n = 1

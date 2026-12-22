@@ -25,8 +25,8 @@ from .threeline import settled
 from .tts import VoiceError
 from .phrases import PHRASES, SOHEE_PHRASES, TALK_OPENERS, TALK_PHRASES, TIPS
 from .prompts import TALK_SPEECH
-from .review import (first_try, group_of, kept_tries, latest_run, past_items, resume_start, said_on, sentence_key,
-                     to_resume)
+from .review import (first_try, group_of, kept_tries, latest_run, line_of, past_items, resume_start, said_on,
+                     sentence_key, to_resume)
 from .store import Store
 
 log = logging.getLogger("je_server")
@@ -817,8 +817,8 @@ class Engine:
         return out
 
     def _resolve(self, s: Saved) -> tuple[Roleplay, ScriptLine] | None:
-        """The roleplay and line a saved entry points at: its own line while it still says the sentence, else the
-        first line of that roleplay that does; None when the roleplay or the sentence is gone."""
+        """The roleplay and line a saved entry points at (`review.line_of`); None when the roleplay or the sentence is
+        gone."""
         try:
             rp = self.store.load(s.rp_id)
         except KeyError:
@@ -826,9 +826,7 @@ class Engine:
         except ValueError:  # an unreadable record is skipped like in `Store.all`, not the whole list (todo 01)
             log.warning("unreadable roleplay %s", s.rp_id)
             return None
-        here = rp.lines[s.idx] if s.idx < len(rp.lines) else None
-        line = here if here and sentence_key(here.text) == s.key else next(
-            (l for l in rp.lines if sentence_key(l.text) == s.key), None)
+        line = line_of(rp, s)
         return (rp, line) if line is not None else None
 
     async def set_saved(self, rp_id: str, idx: int, on: bool) -> dict:

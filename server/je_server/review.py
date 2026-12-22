@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from .models import Attempt, Roleplay, ScriptLine
+from .models import Attempt, Roleplay, Saved, ScriptLine
 
 _PIECE = re.compile(r"[a-z0-9']+")
 
@@ -13,6 +13,15 @@ def sentence_key(text: str) -> str:
     """The same sentence, case and punctuation aside (speaking spec 「지난 녹음과 비교」). The app has the same rule
     (`app/src/flow/review.ts`); contract/sentence-keys.json keeps the two in step."""
     return " ".join(_PIECE.findall(text.lower().replace("’", "'")))
+
+
+def line_of(rp: Roleplay, s: Saved) -> ScriptLine | None:
+    """The line of its roleplay a saved entry points at: its own line while it still says the sentence, else the first
+    line that does; None when the sentence is gone."""
+    here = rp.lines[s.idx] if s.idx < len(rp.lines) else None
+    if here and sentence_key(here.text) == s.key:
+        return here
+    return next((l for l in rp.lines if sentence_key(l.text) == s.key), None)
 
 
 # --- past situations (spec 2) -----------------------------------------------------------------------------------
