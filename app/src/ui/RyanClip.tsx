@@ -1,4 +1,4 @@
-// Ryan on the first screen: the still picture, and over it the video in which he says the greeting (spec
+// Ryan on the first screen: the still picture, and over it the video in which he talks (spec
 // home-ryan-video). The picture is always drawn. The video is transparent until its first frame, so its loading leaves
 // no hole, and is taken away when it is over. When to show it and when to give up is `flow/ryanClip`; this ties it to
 // the player.
