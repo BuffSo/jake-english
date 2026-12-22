@@ -1,11 +1,20 @@
-"""Reading free-talk records for the past talks list and for deleting one (spec talk-history 2, 3, 7, 8). Pure
-functions over `Roleplay` records; nothing here calls Claude or touches files."""
+"""Free-talk records for the past talks list and for deleting one (spec talk-history 2, 3, 7, 8). The functions over
+`Roleplay` records call nothing and touch no files; `TalkHistory` reads the records and has Ryan name them."""
 from __future__ import annotations
 
+import asyncio
+import logging
 import re
+from typing import TYPE_CHECKING
 
 from .models import Roleplay, Saved, ScriptLine
 from .review import line_of
+
+if TYPE_CHECKING:  # `claude` takes `clean_name` from here, and the engine takes `claude`
+    from .engine import Engine
+    from .talk import Talks
+
+log = logging.getLogger("je_server")
 
 KEY = re.compile(r"[0-9a-f]{64}")  # a sound key; only these are used as file names
 NAME_MAX = 30
@@ -89,3 +98,58 @@ def sound_keys(rp: Roleplay) -> set[str]:
         keys += [line.hint.audio if line.hint else None, line.fix.why_audio if line.fix else None]
     keys += [key for tries in rp.attempts.values() for a in tries for key in a.audio]
     return {key for key in keys if key and KEY.fullmatch(key)}
+
+
+class TalkHistory:
+    NAME_WAIT = 8.0  # how long the list waits for names before it comes without them
+    NAME_AT_ONCE = 4
+
+    def __init__(self, engine: Engine, talks: Talks):
+        self.engine = engine
+        self.talks = talks  # deleting has to refuse a talk that is running
+        self.naming: dict[str, asyncio.Task] = {}  # one task per talk: a list opened again waits for the same call
+        self._at_once = asyncio.Semaphore(self.NAME_AT_ONCE)
+
+    async def rows(self) -> list[dict]:
+        """The past talks, the latest started first (spec 2). Those without a name are named now; one that takes longer
+        than `NAME_WAIT` or fails comes without it, and its task goes on."""
+        talks = self._listed()
+        waited = [self._name_task(rp.id) for rp in talks if rp.name is None]
+        if waited:
+            await asyncio.wait(waited, timeout=self.NAME_WAIT)
+            talks = self._listed()
+        store = self.engine.store
+        items = store.load_saved()
+        return [row(rp, store.rec_count(rp.id), len(saved_on(rp, items))) for rp in talks]
+
+    def _listed(self) -> list[Roleplay]:
+        return sorted(filter(listed, self.engine.store.all()), key=lambda rp: rp.created, reverse=True)
+
+    def _name_task(self, rp_id: str) -> asyncio.Task:
+        from .engine import _keep  # imported here, like `ClaudeUnavailable` below: they import this module
+
+        task = self.naming.get(rp_id)
+        if task is None or task.done():
+            task = _keep(self.naming, rp_id, asyncio.create_task(self._name(rp_id)))
+        return task
+
+    async def _name(self, rp_id: str) -> None:
+        """Names the talk and keeps the name, unless it got one or was deleted meanwhile. Neither the talk nor the name
+        is logged (REVIEW.md 「녹음 처리」)."""
+        from .claude import ClaudeUnavailable
+
+        store = self.engine.store
+        try:
+            async with self._at_once:
+                name = await self.engine.claude.name_talk(name_input(store.load(rp_id)))
+            if name is None:
+                log.info("talk name failed %s", rp_id)
+                return
+            async with self.engine.lock(rp_id):
+                rp = store.load(rp_id)
+                if rp.name is None:
+                    store.save(rp.model_copy(update={"name": name}))
+        except ClaudeUnavailable:
+            log.info("talk name failed %s", rp_id)
+        except KeyError:  # deleted meanwhile
+            pass

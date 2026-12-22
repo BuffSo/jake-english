@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from . import chunks, hints, prompts
 from .models import Draft, Frame, Hint, Issue, Speaker, ThreeLine
+from .talk_history import clean_name
 from .threeline import Problem, check, degrade, plain, tidy
 from .topics import Topic
 
@@ -396,6 +397,16 @@ class Claude:
         log.info("chunks: %d sentences, %d found, %.1fs", len(items), sum(c is not None for c in found),
                  time.perf_counter() - t0)
         return found
+
+    # --- past free talks ----------------------------------------------------------------------
+
+    async def name_talk(self, conversation: str) -> str | None:
+        """A Korean name for one free talk, on the quick model (spec talk-history 3). None for an answer that is no
+        name; an API failure is raised for the caller, who shows the talk without one. Nothing of it is logged."""
+        data = await self._json(self.quick, prompts.TALK_NAME_SYSTEM, conversation, prompts.TALK_NAME_SCHEMA, 100,
+                                live=True)
+        name = data.get("name") if isinstance(data, dict) else None
+        return clean_name(name) if isinstance(name, str) else None
 
     # --- recommendation -----------------------------------------------------------------------
 

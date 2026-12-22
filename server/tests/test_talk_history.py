@@ -1,12 +1,16 @@
 """Free talk history (docs/superpowers/specs/2026-12-22-talk-history-design.md)."""
+import asyncio
+import logging
+import shutil
+
 import pytest
 
 from fakes import noted, talk_example
 from je_server.engine import Engine
 from je_server.models import Attempt, Fix, Hint, Said, Saved, ScriptLine
 from je_server.review import sentence_key
-from je_server.talk_history import (NAME_INPUT_MAX, archive_of, clean_name, listed, mine, name_input, row, saved_on,
-                                    sound_keys, typed_name)
+from je_server.talk_history import (NAME_INPUT_MAX, TalkHistory, archive_of, clean_name, listed, mine, name_input, row,
+                                    saved_on, sound_keys, typed_name)
 
 pytestmark = pytest.mark.anyio
 
@@ -179,6 +183,132 @@ def test_rec_count_skips_play_copies(engine):
     assert engine.store.rec_count(rp_id) == 2
     assert engine.store.rec_count("ba9876543210") == 0
     assert not (engine.store.roleplays / "ba9876543210").exists()  # counting creates no folder
+
+
+# --- the past talks list and its names (spec talk-history 2, 3) --------------------------------------------------
+
+
+def keep(engine, rp_id, created, said="I went hiking.", **more):
+    rp = a_talk(line(0, "ryan", "reply", "How was your weekend?"), line(1, "user", "turn", said),
+                id=rp_id, created=created, **more)
+    engine.store.save(rp)
+    return rp
+
+
+def two_talks(engine):
+    """The newer and the older spoken talk, beside records that are not on the list."""
+    older = keep(engine, "00000000000a", "2026-12-20T10:00:00")
+    newer = keep(engine, "00000000000b", "2026-12-21T10:00:00", said="I cooked dinner.")
+    asked = a_talk(line(0, "ryan", "reply", "How was your weekend?"), id="00000000000c")
+    engine.store.save(asked)
+    keep(engine, "00000000000d", "2026-12-22T10:00:00", kind="roleplay")
+    keep(engine, "00000000000e", "2026-12-22T10:00:00", kept=True)
+    return newer, older
+
+
+async def settle(h):
+    while h.naming:
+        await asyncio.sleep(0)
+
+
+async def test_rows_name_each_unnamed_talk_once(engine, talks, fake_claude):
+    newer, older = two_talks(engine)
+    h = TalkHistory(engine, talks)
+    first = await h.rows()
+    assert [r["id"] for r in first] == [newer.id, older.id]  # the latest started first
+    assert all(r["title"] == "주말 이야기" for r in first)
+    await h.rows()
+    assert len(fake_claude.name_calls) == 2  # a named talk is not asked again
+    assert sorted(fake_claude.name_calls) == sorted([name_input(newer), name_input(older)])
+    assert engine.store.load(newer.id).name == "주말 이야기"
+
+
+async def test_rows_count_recordings_and_saved_sentences(engine, talks):
+    rp = keep(engine, "00000000000a", "2026-12-20T10:00:00", name="등산 이야기")
+    rec = engine.store.rec_path(rp.id, 1, 1).parent
+    for file in ("1-1.m4a", "1-1.play.m4a"):
+        (rec / file).write_bytes(b"x")
+    await engine.set_saved(rp.id, 1, True)
+    assert await TalkHistory(engine, talks).rows() == [row(rp, recordings=1, saved=1)]
+
+
+async def test_rows_come_without_claude(engine, talks, fake_claude):
+    two_talks(engine)
+    fake_claude.fail_next = True  # one naming fails, the other is made
+    h = TalkHistory(engine, talks)
+    rows = await h.rows()
+    assert sorted(r["title"] is None for r in rows) == [False, True]
+    assert all(r["title"] is not None for r in await h.rows())  # the next look asks again
+    assert len(fake_claude.name_calls) == 3
+
+
+async def test_an_answer_that_is_no_name_is_not_kept(engine, talks, fake_claude):
+    rp = keep(engine, "00000000000a", "2026-12-20T10:00:00")
+    fake_claude.name_answer = None
+    assert [r["title"] for r in await TalkHistory(engine, talks).rows()] == [None]
+    assert engine.store.load(rp.id).name is None
+
+
+async def test_slow_names_come_back_later_once(engine, talks, fake_claude, monkeypatch):
+    two_talks(engine)
+    monkeypatch.setattr(TalkHistory, "NAME_WAIT", 0.05)
+    fake_claude.name_gate = asyncio.Event()
+    h = TalkHistory(engine, talks)
+    assert all(r["title"] is None for r in await h.rows())
+    assert all(r["title"] is None for r in await h.rows())  # opened again while they are being made
+    fake_claude.name_gate.set()
+    await settle(h)
+    assert all(r["title"] == "주말 이야기" for r in await h.rows())
+    assert len(fake_claude.name_calls) == 2  # once per talk
+
+
+async def test_a_late_name_leaves_one_given_meanwhile_and_a_gone_talk(engine, talks, fake_claude, monkeypatch):
+    newer, older = two_talks(engine)
+    monkeypatch.setattr(TalkHistory, "NAME_WAIT", 0.05)
+    fake_claude.name_gate = asyncio.Event()
+    h = TalkHistory(engine, talks)
+    await h.rows()
+    engine.store.save(newer.model_copy(update={"name": "내가 지은 이름"}))
+    shutil.rmtree(engine.store.roleplays / older.id)
+    tasks = list(h.naming.values())
+    fake_claude.name_gate.set()
+    assert await asyncio.gather(*tasks) == [None, None]  # neither raises
+    assert engine.store.load(newer.id).name == "내가 지은 이름"
+    assert not (engine.store.roleplays / older.id / "roleplay.json").exists()
+
+
+async def test_four_names_are_made_at_once(engine, talks, fake_claude, monkeypatch):
+    for i in range(6):
+        keep(engine, f"00000000000{i}", f"2026-12-2{i}T10:00:00")
+    monkeypatch.setattr(TalkHistory, "NAME_WAIT", 0.05)
+    fake_claude.name_gate = asyncio.Event()
+    h = TalkHistory(engine, talks)
+    await h.rows()
+    assert len(fake_claude.name_calls) == 4 == TalkHistory.NAME_AT_ONCE
+    fake_claude.name_gate.set()
+    await settle(h)
+    assert len(fake_claude.name_calls) == 6
+
+
+async def test_name_input_and_name_are_not_logged(engine, talks, fake_claude, caplog):
+    two_talks(engine)
+    caplog.set_level(logging.DEBUG)
+    fake_claude.fail_next = True
+    h = TalkHistory(engine, talks)
+    await h.rows()
+    await h.rows()
+    assert "talk name failed" in caplog.text
+    for text in ("hiking", "cooked dinner", "How was your weekend", "주말 이야기"):
+        assert text not in caplog.text
+
+
+def test_talks_route_needs_token_and_lists(client, engine):
+    assert client.get("/talks", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert client.get("/talks").json() == {"items": []}
+    rp = keep(engine, "00000000000a", "2026-12-20T10:00:00")
+    assert client.get("/talks").json() == {"items": [
+        {"id": rp.id, "title": "주말 이야기", "first": "I went hiking.", "created": rp.created, "turns": 1,
+         "recordings": 0, "saved": 0}]}
 
 
 def a_try(n=1, audio=()) -> Attempt:

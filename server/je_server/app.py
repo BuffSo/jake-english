@@ -24,6 +24,7 @@ from .engine import Engine, NotFound, TooLong
 from .asr import WhisperError
 from .models import Mode
 from .talk import CannotDrop, NoHint, Talks, TalkBusy, TalkEnded
+from .talk_history import TalkHistory
 from .tts import VoiceError
 
 log = logging.getLogger("je_server")
@@ -47,11 +48,14 @@ class Services:
     voice: Any
     whisper: Any
     talks: Talks | None = None
+    history: TalkHistory | None = None
 
     def __post_init__(self) -> None:
         # one Talks for the whole app: its busy and ending guards are per instance (spec 2, 6)
         if self.talks is None:
             self.talks = Talks(self.engine)
+        if self.history is None:
+            self.history = TalkHistory(self.engine, self.talks)
 
     async def start(self) -> None:
         await self.whisper.start()
@@ -175,6 +179,11 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
         if services is None:
             raise ApiError(503, "not_ready")
         return services.talks
+
+    def history() -> TalkHistory:
+        if services is None:
+            raise ApiError(503, "not_ready")
+        return services.history
 
     @router.get("/health")
     def health() -> dict:
@@ -366,6 +375,10 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
     # `read_body` (5 MB); ids are checked by `ID`, `heard` is a count 0..50 ---------------------------------------
     # 「↻ 다시 말하기」 drops my last turn by its line number, found only among the talk's lines
     # (docs/superpowers/specs/2026-11-09-talk-resay-design.md 3, 4)
+
+    @router.get("/talks")
+    async def past_talks() -> dict:
+        return {"items": await history().rows()}  # without Claude the names are null, not an error (spec 3)
 
     @router.post("/talks")
     async def create_talk() -> dict:
