@@ -8,7 +8,9 @@ from the repository's .env, server/.env and the environment, like the server. It
 last 10 minutes unless --now is given.
 
 Records and recordings are only read. A talk deleted while it is being measured gets no values: its record is
-checked just before they are written. Values go to {data}/stress/{id}/{idx}-{n}.json. WAV copies and MFA's work go to
+checked just before they are written. This script shares no lock with the server, so a delete between that check and
+the write (or during `Store.remove`) can still leave that try's values (docs/guide/SERVER_기록_지우기_20261222.md
+「알고 남기는 것」). Values go to {data}/stress/{id}/{idx}-{n}.json. WAV copies and MFA's work go to
 {data}/tmp/stress-<pid>-<n>/ and are deleted when done, also on failure, Ctrl-C, SIGHUP and SIGTERM; folders left by a
 run that was killed outright (SIGKILL, power cut) are deleted by the next run. MFA and the feature script run at background priority
 (taskpolicy -b) with one job.
