@@ -1,19 +1,8 @@
-"""Things Ryan always says the same way, made once when the server starts: Korean in Ryan's Korean voice, and the few
-English ones apart from them in his English voice."""
+"""Things Ryan always says the same way, made once when the server starts. What he asks and greets with is English, in
+his English voice; corrections and problem notices are Korean, in his Korean voice (user, spec
+docs/superpowers/specs/2026-12-22-ryan-questions-english-design.md)."""
 
 PHRASES: dict[str, str] = {
-    "ask_situation": "어떤 상황으로 연습해 볼까요? 말하거나 써 주세요. 정하기 어려우면 제이크가 추천해 줄 거예요.",
-    "ask_recommend": "제이크에게 상황을 하나 추천받아 볼까요?",
-    # the situation screen's steps (spec situation-topics 2, 6). ask_situation stays for an app from before topics.
-    "ask_topic": "어떤 주제로 연습해 볼까요?",
-    "ask_how": "어떻게 상황을 정할까요?",
-    "ask_pick": "해 보고 싶은 상황을 골라 주세요.",
-    "ask_describe": "어떤 상황인지 말하거나 써 주세요.",
-    "closing_retry": "대화 끝! 수고했어요. 고칠 것이 남았던 대사를 다시 해 볼까요?",
-    "closing_clean": "대화 끝! 수고했어요. 오늘 정말 잘했어요.",
-    # no line was said inside the roleplay (all skipped, or only words to teacher Ryan): nothing heard to praise
-    # (spec record-cancel-skip 3)
-    "closing_plain": "대화 끝! 수고했어요.",
     "no_speech": "잘 안 들렸어요. 한 번 더 말해 줄래요?",
     "retry_offscript": "이번에는 대사를 그대로 따라 말해 볼까요?",
     "claude_down": "지금은 제가 대답할 수 없어요. 맥의 인터넷 연결을 확인해 주세요.",
@@ -22,25 +11,38 @@ PHRASES: dict[str, str] = {
     "talk_no_fixes": "이번 대화에서는 고칠 곳을 찾지 못했어요. 수고했어요.",
 }
 
-# Ryan's greeting and questions on the first screen: English, in Ryan's English voice, so each start of the app is a bit
-# of English to hear; his feedback stays Korean (spec docs/superpowers/specs/2026-12-22-home-greeting-english-
-# design.md). Shown as they are, English only.
-# A greeting and a question go together, `/home`'s `greeting` and `ask_mode`: three pairs taken in turn, one per start of
-# the app, so the same words never come twice in a row (user, spec docs/superpowers/specs/2026-12-22-home-greeting-
-# variety-design.md). None is tied to the time of day (user). Each pair is to get one talking video, so a pair changed
+# What Ryan asks and greets with, so the app is a bit of English to hear from its first screen on (user, spec
+# docs/superpowers/specs/2026-12-22-home-greeting-english-design.md). Shown as they are, English only.
+ENGLISH_PHRASES: dict[str, str] = {
+    # coming back to the first screen: a greeting and its question play once, when the app starts (2026-11-06 user)
+    "ask_again": "What do you want to practice next?",
+    # the situation screen's steps (spec situation-topics 2, 6)
+    "ask_topic": "What topic do you want to practice?",
+    "ask_how": "How do you want to choose a situation?",
+    "ask_pick": "Pick a situation you want to try.",
+    "ask_describe": "Tell me about the situation. You can speak or type.",
+    "ask_recommend": "Do you want Jake to suggest one?",
+    # the end of a conversation
+    "closing_retry": "We're done! Nice work. Do you want to try the tricky lines again?",
+    "closing_clean": "We're done! Nice work. You did really well today.",
+    # no line was said inside the roleplay (all skipped, or only words to teacher Ryan): nothing heard to praise (spec
+    # record-cancel-skip 3)
+    "closing_plain": "We're done! See you next time.",
+}
+
+# Ryan's greeting and question at a start of the app, `/home`'s `greeting` and `ask_mode`: three pairs taken in turn,
+# one per start, so the same words never come twice in a row (user, spec
+# docs/superpowers/specs/2026-12-22-home-greeting-variety-design.md). None is tied to the time of day (user). Each pair is to get one talking video, so a pair changed
 # or added here means a video to make.
 HOME_OPENINGS: tuple[tuple[str, str], ...] = (
     ("Hi, I'm Ryan. Good to see you again.", "What do you want to practice today?"),
     ("Hi, it's Ryan. I'm glad you're here.", "What do you want to start with?"),
     ("Hey, Ryan here. I'm ready when you are.", "What would you like to do first?"),
 )
-HOME_PHRASES: dict[str, str] = {
-    # coming back to the first screen: a greeting and its question play once, when the app starts (2026-11-06 user)
-    "ask_again": "What do you want to practice next?",
-}
 
 # Said in a free talk when its turn cannot be answered (spec free-talk-design 3, PR 2): English, in Ryan's English voice,
-# because inside a free talk Ryan speaks only English (2026-11-08 user). Easy words; not in PHRASES, which are Korean.
+# because inside a free talk Ryan speaks only English (2026-11-08 user). Easy words; apart from the tables above, which
+# have some of the same names.
 TALK_PHRASES: dict[str, str] = {
     "no_speech": "Sorry, I didn't catch that. Could you say it again?",
     "too_long": "That was a little long. Could you say it in a shorter way?",

@@ -22,7 +22,7 @@ from .models import Attempt, Draft, Issue, Mode, Roleplay, Said, Saved, ScriptLi
 from .sentences import NewSentence, SentenceBuffer
 from .threeline import settled
 from .tts import VoiceError
-from .phrases import HOME_OPENINGS, HOME_PHRASES, PHRASES, SOHEE_PHRASES, TALK_OPENERS, TALK_PHRASES
+from .phrases import ENGLISH_PHRASES, HOME_OPENINGS, PHRASES, SOHEE_PHRASES, TALK_OPENERS, TALK_PHRASES
 from .prompts import TALK_SPEECH
 from .review import (first_try, group_of, kept_tries, latest_run, line_of, past_items, resume_start, said_on,
                      sentence_key, to_resume)
@@ -96,8 +96,8 @@ class Engine:
     # --- fixed phrases ------------------------------------------------------------------------
 
     def said(self, name: str) -> Said:
-        if name in HOME_PHRASES:  # the first screen's lines are English (spec home-greeting-english)
-            return self._ryan_english(HOME_PHRASES[name])
+        if name in ENGLISH_PHRASES:  # what he asks and greets with (spec ryan-questions-english)
+            return self._ryan_english(ENGLISH_PHRASES[name])
         return self._ryan_said(PHRASES[name])
 
     def home_opening(self) -> tuple[Said, Said]:
@@ -126,9 +126,9 @@ class Engine:
         """The sounds no record points at, as (text, voice, lang): `warm` makes them, and deleting a talk keeps them
         (spec talk-history 8)."""
         return [*((text, "ryan", "korean") for text in PHRASES.values()),
-                # the first screen's lines, a free talk's first questions and its fixed lines
+                # the first screen's openings, his questions and closings, a free talk's first questions and fixed lines
                 *((text, "ryan", "english")
-                  for text in (*(text for pair in HOME_OPENINGS for text in pair), *HOME_PHRASES.values(),
+                  for text in (*(text for pair in HOME_OPENINGS for text in pair), *ENGLISH_PHRASES.values(),
                                *TALK_OPENERS, *TALK_PHRASES.values())),
                 # Sohee chance's full sentence comes at once (no Claude call), so her line with it is made ahead too
                 (SOHEE_PHRASES["hint_full"], "sohee", "korean")]

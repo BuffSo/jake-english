@@ -210,7 +210,7 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
         e = engine()
         greeting, question = e.home_opening()
         lines = {"greeting": greeting, "ask_mode": question}
-        for n in ("ask_again", "ask_situation", "ask_recommend", "ask_topic", "ask_how", "ask_pick", "ask_describe"):
+        for n in ("ask_again", "ask_recommend", "ask_topic", "ask_how", "ask_pick", "ask_describe"):
             lines[n] = e.said(n)
         return {"lines": {n: s.model_dump() for n, s in lines.items()}, "topics": topics.public(),
                 "images": {"front": picture("ryan-front.png"), "listening": picture("ryan-listening.png"),

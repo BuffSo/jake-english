@@ -99,22 +99,22 @@ async def test_recommend_passes_turned_down(engine, fake_claude):
 
 
 async def test_fixed_phrases_are_checked(engine, fake_voice):
-    from je_server.phrases import HOME_OPENINGS, HOME_PHRASES, PHRASES
+    from je_server.phrases import ENGLISH_PHRASES, HOME_OPENINGS, PHRASES
 
     await engine.warm()
-    assert {*PHRASES.values(), *HOME_PHRASES.values(), *sum(HOME_OPENINGS, ())} <= set(fake_voice.checked)
+    assert {*PHRASES.values(), *ENGLISH_PHRASES.values(), *sum(HOME_OPENINGS, ())} <= set(fake_voice.checked)
 
 
-def test_home_lines_are_ryans_english_sound(engine, fake_voice):
-    # spec home-greeting-english: the first screen's greeting and questions in Ryan's English voice, made ahead and
-    # kept when a talk is deleted (fixed_keys)
-    from je_server.phrases import HOME_PHRASES
+def test_fixed_lines_are_in_the_voice_of_their_language(engine, fake_voice):
+    # spec ryan-questions-english: what Ryan asks and greets with in his English voice, corrections and problem
+    # notices in his Korean one; made ahead and kept when a talk is deleted (fixed_keys)
+    from je_server.phrases import ENGLISH_PHRASES, PHRASES
 
-    for name, text in HOME_PHRASES.items():
-        said = engine.said(name)
-        assert said.text == text and said.audio == fake_voice.key("ryan", "english", text)
-        assert said.audio in engine.fixed_keys()
-    assert engine.said("ask_topic").audio == fake_voice.key("ryan", "korean", "어떤 주제로 연습해 볼까요?")
+    for lang, table in (("english", ENGLISH_PHRASES), ("korean", PHRASES)):
+        for name, text in table.items():
+            said = engine.said(name)
+            assert said.text == text and said.audio == fake_voice.key("ryan", lang, text)
+            assert said.audio in engine.fixed_keys()
 
 
 def test_home_openings_come_in_turn(engine, fake_voice):

@@ -6,7 +6,7 @@ import type { SituationStep } from "../flow/situation";
 export type Face = "listening" | "jake";
 
 // Jake's own face while his suggestion waits for 「이걸로 할게요」 or 「다른 걸로요」 (2026-11-06 user, after the phone
-// test); 「추천받아 볼까요?」 is Ryan asking, so it stays Ryan's listening face. `jake`: Jake's picture is there (an
+// test); 「Do you want Jake to suggest one?」 is Ryan asking, so it stays Ryan's listening face. `jake`: Jake's picture is there (an
 // older server has none, and one that fails to load leaves Ryan). A wait keeps the face it started with, `before`:
 // the thinking face takes over only once the wait has gone on a while, and a short wait changes nothing.
 export function circleFace(step: SituationStep, before: Face, jake: boolean): Face {

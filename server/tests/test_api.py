@@ -1,7 +1,7 @@
 import json
 
 from je_server.app import MAX_UPLOAD
-from je_server.phrases import HOME_OPENINGS, HOME_PHRASES, PHRASES, TALK_OPENERS, TALK_PHRASES
+from je_server.phrases import ENGLISH_PHRASES, HOME_OPENINGS, PHRASES, TALK_OPENERS, TALK_PHRASES
 
 
 def test_unknown_roleplay_is_404(client):
@@ -37,7 +37,7 @@ def test_each_home_gives_the_next_opening(client):
     for _ in range(len(HOME_OPENINGS) + 1):
         lines = client.get("/home").json()["lines"]
         heard.append((lines["greeting"]["text"], lines["ask_mode"]["text"]))
-        assert lines["ask_again"]["text"] == HOME_PHRASES["ask_again"]
+        assert lines["ask_again"]["text"] == ENGLISH_PHRASES["ask_again"]
     assert heard == [*HOME_OPENINGS, HOME_OPENINGS[0]]
 
 
@@ -52,10 +52,12 @@ def test_homes_at_the_same_time_get_different_openings(client):
 
 def test_home_lists_fixed_lines(client):
     j = client.get("/home").json()
-    assert set(j["lines"]) == {"greeting", "ask_mode", "ask_again", "ask_situation", "ask_recommend", "ask_topic",
-                               "ask_how", "ask_pick", "ask_describe"}
+    assert set(j["lines"]) == {"greeting", "ask_mode", "ask_again", "ask_recommend", "ask_topic", "ask_how",
+                               "ask_pick", "ask_describe"}
     assert all(len(v["audio"]) == 64 for v in j["lines"].values())
-    assert {n: j["lines"][n]["text"] for n in HOME_PHRASES} == HOME_PHRASES  # English (spec home-greeting-english)
+    # what Ryan asks is English (spec ryan-questions-english)
+    asked = {n: t for n, t in ENGLISH_PHRASES.items() if n.startswith("ask_")}
+    assert {n: j["lines"][n]["text"] for n in asked} == asked
     assert j["images"] == {
         "front": "/assets/ryan-front.png",
         "listening": "/assets/ryan-listening.png",

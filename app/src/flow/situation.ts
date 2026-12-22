@@ -4,7 +4,7 @@ import type { Home, Topic } from "../api/types";
 import { keepWords } from "../ui/keepWords";
 
 // confirm: Jake has suggested a situation and waits for 「이걸로 할게요」 or 「다른 걸로요」 (2026-11-06, user).
-// askRecommend: 「제이크에게 상황을 하나 추천받아 볼까요?」, asked only when the learner said 「모르겠어」 while describing.
+// askRecommend: Ryan's 「Do you want Jake to suggest one?」, asked only when the learner said 「모르겠어」 while describing.
 export type SituationStep = "topic" | "how" | "list" | "describe" | "askRecommend" | "working" | "confirm";
 // the step the situation was picked from: where back from a wait or Jake's suggestion goes, and where back from
 // the roleplay's end screen comes to (spec 2, 6; mid-way back goes to the topics, spec resume-roleplay 5)

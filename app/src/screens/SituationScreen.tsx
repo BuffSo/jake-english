@@ -178,7 +178,7 @@ export function SituationScreen({ sounds, home, start, onCreated, onResume, onBa
       go("list");
     } else if (c === "jake") {
       origin.current = "how";
-      recommend(); // the button already asked for it: no 「추천받아 볼까요?」 first (spec 2)
+      recommend(); // the button already asked for it: no 「Do you want Jake to suggest one?」 first (spec 2)
     } else {
       origin.current = "describe";
       setText("");
