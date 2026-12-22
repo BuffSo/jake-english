@@ -44,3 +44,4 @@ AI가 처음 추천한 안과 사용자가 정한 것. 둘이 다르면 그 차�
 - [ADR-0015 앱이 쓰는 인물 그림은 저장소에 넣고, MIT 밖의 개인 사용 안내를 붙인다](0015-bundle-character-pictures.md) (채택)
 - [ADR-0016 새 버전은 맥 서버가 내주고 앱이 받아 설치한다, release 빌드는 정식 키로 서명한다](0016-in-app-update-and-release-key.md) (채택)
 - [ADR-0017 자유 대화 기록은 사용자가 지울 수 있고, 지우면 녹음과 그 대화만 쓰던 소리도 지우며, ☆ 문장은 보관 기록으로 옮긴다](0017-delete-free-talk-records.md) (채택)
+- [ADR-0018 라이언의 말하는 영상은 저장소에 넣지 않고 맥 서버가 데이터 폴더에서 내주며, 앱은 expo-video로 튼다](0018-ryan-video-from-mac-server.md) (채택)
