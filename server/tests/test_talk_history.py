@@ -500,7 +500,7 @@ async def test_shared_and_fixed_sounds_stay(engine, talks, fake_voice):
     stays = [ryan(opener), shared, by_roleplay, ryan("Shared start …"), ryan(fixed_phrase)]
     for key in [*own.values(), *talk_only, *stays]:
         fake_voice.path(key).write_bytes(b"x")
-    for key in (own["reply"], shared):
+    for key in (own["reply"], talk_only[0], shared):
         for rate in (0.6, 0.8):
             (fake_voice.audio_dir / f"{key}@{rate}.m4a").write_bytes(b"x")
     (fake_voice.audio_dir / "nokey.m4a").write_bytes(b"x")  # only a 64-character hex key is a sound file
@@ -510,6 +510,7 @@ async def test_shared_and_fixed_sounds_stay(engine, talks, fake_voice):
     assert all(fake_voice.path(k).exists() for k in stays)
     assert not any(fake_voice.path(k).exists() for k in [*own.values(), *talk_only])
     assert not list(fake_voice.audio_dir.glob(f"{own['reply']}@*"))
+    assert not list(fake_voice.audio_dir.glob(f"{talk_only[0]}@*"))  # a hint sound only this talk had
     assert len(list(fake_voice.audio_dir.glob(f"{shared}@*"))) == 2
     assert (fake_voice.audio_dir / "nokey.m4a").exists()
 
