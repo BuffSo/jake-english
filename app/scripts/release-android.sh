@@ -35,8 +35,11 @@ echo "versionCode $VERSION_CODE 빌드"
 
 (cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a)
 
-uv run --project ../server python -m je_server.app_update publish \
+# from server/: je_server is not an installed package, python finds it in the folder it runs from
+COMMIT="$(git rev-parse --short HEAD)"
+cd ../server
+uv run python -m je_server.app_update publish \
   --apk "$APP_DIR/$OUT_DIR/app-release.apk" \
   --expect-version-code "$VERSION_CODE" \
-  --commit "$(git rev-parse --short HEAD)" \
+  --commit "$COMMIT" \
   "$@"
