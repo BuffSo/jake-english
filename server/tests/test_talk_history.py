@@ -588,6 +588,37 @@ async def test_a_talk_still_running_is_not_deleted(engine, talks):
     assert (await h.delete(talk.id))["recordings"] == 0  # once the end is over
 
 
+async def test_a_talk_with_a_practice_running_is_not_deleted(engine, talks):
+    from je_server.talk import TalkBusy
+
+    talk = said_and_fixed_talk(engine)
+    h = TalkHistory(engine, talks)
+    engine.attempting[talk.id] = 1
+    with pytest.raises(TalkBusy):
+        await h.delete(talk.id)
+    assert engine.store.load(talk.id) == talk
+    del engine.attempting[talk.id]
+    assert (await h.delete(talk.id))["recordings"] == 0
+
+
+async def test_a_practice_holds_the_talk_until_its_stream_ends(engine, fake_whisper, speech_bytes):
+    talk = said_and_fixed_talk(engine)
+    fake_whisper.text = "Nice. Where did you go?"
+    events = engine.attempt(talk.id, 2, speech_bytes, "shadow")
+    assert (await events.__anext__())["type"] == "heard"
+    assert engine.attempting == {talk.id: 1}
+    await events.aclose()
+    assert talk.id not in engine.attempting
+
+
+async def test_a_practice_after_delete_makes_no_folder(engine, talks, speech_bytes):
+    talk = said_and_fixed_talk(engine)
+    await TalkHistory(engine, talks).delete(talk.id)
+    with pytest.raises(NotFound):
+        await engine.attempt(talk.id, 0, speech_bytes, "shadow").__anext__()
+    assert not (engine.store.roleplays / talk.id).exists() and talk.id not in engine.attempting
+
+
 @pytest.mark.parametrize("where", ["tasks", "threes", "kos", "finishing", "hinting", "hint_threes"])
 async def test_a_talk_still_making_sounds_is_not_deleted(engine, talks, where):
     """Its background work would write a sound after the cleanup that nothing points at (final review 1)."""
