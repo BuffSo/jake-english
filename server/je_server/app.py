@@ -394,6 +394,17 @@ def create_app(settings: Settings, services: Services | None = None) -> FastAPI:
         except BadName:
             raise ApiError(422, "bad_request") from None
 
+    @router.delete("/talks/{rp_id}")
+    async def delete_talk(rp_id: str = PathParam(pattern=ID)) -> dict:
+        # a free talk only, never a roleplay (ADR-0017); every path is made from the checked ID (REVIEW.md 「맥 서버
+        # 보안」)
+        try:
+            return await history().delete(rp_id)
+        except NotFound:
+            raise ApiError(404, "not_found") from None
+        except TalkBusy:
+            raise ApiError(409, "busy") from None
+
     @router.post("/talks")
     async def create_talk() -> dict:
         return hide_unshown((await talks().create()).model_dump(mode="json"))  # a VoiceError is kept in `create`

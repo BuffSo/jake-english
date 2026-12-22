@@ -365,3 +365,269 @@ async def test_a_name_still_being_made_does_not_replace_a_typed_one(engine, talk
 def a_try(n=1, audio=()) -> Attempt:
     return Attempt(n=n, mode="practice", heard="", followed=True, issues=[], say_ko="", audio=list(audio),
                    timings={})
+
+
+# --- deleting a talk, keeping its saved sentences, and its sounds (spec talk-history 6, 7, 8) ---------------------
+
+
+def recordings(engine, rp_id, *names):
+    rec = engine.store.rec_path(rp_id, 1, 1).parent
+    for name in names:
+        (rec / name).write_bytes(b"x")
+
+
+def stress_file(engine, rp_id):
+    d = engine.store.root / "stress" / rp_id
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "1-1.json").write_text("{}")
+    return d
+
+
+async def test_delete_removes_the_talk_everywhere(engine, talks, caplog):
+    store, root = engine.store, engine.store.root
+    talk = keep(engine, "00000000000a", "2026-12-20T10:00:00", said="I went hiking.")
+    other = keep(engine, "00000000000b", "2026-12-21T10:00:00")
+    recordings(engine, talk.id, "1-1.m4a", "1-2.m4a", "1-1.play.m4a")
+    recordings(engine, other.id, "1-1.m4a")
+    stress_file(engine, talk.id)
+    other_stress = stress_file(engine, other.id)
+    (store.tmp_dir / f"{talk.id}-1-1.wav").write_bytes(b"x")
+    (store.tmp_dir / f"{other.id}-1-1.wav").write_bytes(b"x")
+    caplog.set_level(logging.DEBUG)
+
+    out = await TalkHistory(engine, talks).delete(talk.id)
+
+    assert out == {"recordings": 2, "moved": 0}
+    assert not (root / "roleplays" / talk.id).exists() and not (root / "stress" / talk.id).exists()
+    assert list(store.tmp_dir.glob(f"{talk.id}-*")) == [] and (store.tmp_dir / f"{other.id}-1-1.wav").exists()
+    assert store.load(other.id).id == other.id and store.rec_count(other.id) == 1 and other_stress.exists()
+    assert f"talk deleted {talk.id} recordings=2 moved=0 sounds=" in caplog.text
+    assert "hiking" not in caplog.text and str(root) not in caplog.text
+    with pytest.raises(NotFound):  # gone: a second delete finds nothing
+        await TalkHistory(engine, talks).delete(talk.id)
+
+
+async def test_delete_refuses_what_is_not_a_listed_free_talk(engine, talks):
+    roleplay = keep(engine, "00000000000d", "2026-12-20T10:00:00", kind="roleplay")
+    kept = keep(engine, "00000000000e", "2026-12-20T10:00:00", kept=True)
+    h = TalkHistory(engine, talks)
+    for rp_id in (roleplay.id, kept.id, "ffffffffffff"):
+        with pytest.raises(NotFound):
+            await h.delete(rp_id)
+    assert engine.store.load(roleplay.id) == roleplay and engine.store.load(kept.id) == kept
+
+
+def said_and_fixed_talk(engine):
+    """A talk with Ryan's 「말해 볼 문장」 and a corrected sentence, both to be saved."""
+    talk = a_talk(line(0, "ryan", "reply", "How was your weekend?", audio="1" * 64),
+                  line(1, "user", "turn", "I go hiking."),
+                  line(2, "ryan", "reply", "Nice. Where did you go?", audio="2" * 64),
+                  line(3, "user", "say", "I went to a mountain.", audio="3" * 64, three=noted("I went to a mountain.")),
+                  line(4, "user", "fix", "I went hiking.", audio="4" * 64, three=noted("I went hiking."),
+                       fix=Fix(of=1, said="I go hiking.", why_ko="지난 일이에요.", why_audio="5" * 64)),
+                  id="00000000000a", created="2026-12-20T10:00:00", name="주말 등산")
+    engine.store.save(talk)
+    return talk
+
+
+async def test_saved_sentences_still_work_after_delete(engine, talks, client):
+    talk = said_and_fixed_talk(engine)
+    await engine.set_saved(talk.id, 3, True)
+    await engine.set_saved(talk.id, 4, True)
+    h = TalkHistory(engine, talks)
+
+    out = await h.delete(talk.id)
+
+    assert out["moved"] == 2
+    items = engine.saved()
+    assert [i["title_ko"] for i in items] == ["자유 대화", "자유 대화"] and all(i["rp_id"] != talk.id for i in items)
+    assert sorted(i["text"] for i in items) == ["I went hiking.", "I went to a mountain."]
+    archive = engine.store.load(items[0]["rp_id"])
+    assert archive.kept and archive.kind == "talk" and archive.name == "주말 등산"
+    assert {i["rp_id"] for i in items} == {archive.id}
+    for item in items:
+        assert (await engine.line(archive.id, item["idx"])).text == item["text"]
+    # the kept record is on none of the lists, and it cannot be copied or deleted
+    assert all(r["id"] != archive.id for r in await h.rows())
+    assert engine.past() == [] and engine.resume() is None and engine.store.recent_situations() == []
+    assert client.post(f"/roleplays/{archive.id}/copy").status_code == 404
+    assert client.delete(f"/talks/{archive.id}").status_code == 404
+    assert engine.store.load(archive.id).id == archive.id
+
+
+async def test_saved_sentences_of_other_records_are_left_as_they_were(engine, talks):
+    talk = said_and_fixed_talk(engine)
+    other = keep(engine, "00000000000b", "2026-12-21T10:00:00", said="I cooked dinner.")
+    await engine.set_saved(other.id, 1, True)
+    await engine.set_saved(talk.id, 3, True)
+    before = engine.store.load_saved()[0]
+    await TalkHistory(engine, talks).delete(talk.id)
+    after = engine.store.load_saved()
+    assert after[0] == before and after[1].rp_id != talk.id and after[1].idx == 0
+
+
+async def test_shared_and_fixed_sounds_stay(engine, talks, fake_voice):
+    from je_server.phrases import TALK_OPENERS, TALK_PHRASES
+
+    def ryan(text):
+        return fake_voice.key("ryan", "english", text)
+
+    opener = TALK_OPENERS[0]
+    fixed_phrase = next(iter(TALK_PHRASES.values()))
+    own = {name: f"{i:x}" * 64 for i, name in enumerate(("reply", "ko", "hint", "why", "try"), start=1)}
+    shared = "f" * 64  # a say sound a kept record also points at
+    by_roleplay = "e" * 64  # and one a roleplay does
+    talk = a_talk(
+        line(0, "ryan", "reply", opener, audio=ryan(opener)),
+        line(1, "user", "turn", "I go hiking."),
+        line(2, "ryan", "reply", "Where?", audio=own["reply"], ko_audio=own["ko"],
+             hint=Hint(meaning_ko="어디요?", starters=["Only here …", "Shared start …"], full=fixed_phrase,
+                       audio=own["hint"])),
+        line(3, "user", "say", "I went up.", audio=shared, parts=[Said(text="I went up.", audio=by_roleplay)]),
+        line(4, "user", "fix", "I went hiking.", audio="nokey",
+             fix=Fix(of=1, said="I go hiking.", why_ko="지난 일이에요.", why_audio=own["why"])),
+        id="00000000000a", attempts={1: [a_try(audio=[own["try"]])]})
+    engine.store.save(talk)
+    other_hint = Hint(meaning_ko="어디요?", starters=["Shared start …"], full="Somewhere.")
+    keep(engine, "00000000000e", "2026-12-20T10:00:00", kept=True)
+    archive = engine.store.load("00000000000e")
+    archive.lines[0] = archive.lines[0].model_copy(update={"audio": shared, "hint": other_hint})
+    engine.store.save(archive)
+    roleplay = keep(engine, "00000000000d", "2026-12-20T10:00:00", kind="roleplay")
+    roleplay.lines[0] = roleplay.lines[0].model_copy(update={"audio": by_roleplay})
+    engine.store.save(roleplay)
+    talk_only = [ryan("Only here …")]
+    stays = [ryan(opener), shared, by_roleplay, ryan("Shared start …"), ryan(fixed_phrase)]
+    for key in [*own.values(), *talk_only, *stays]:
+        fake_voice.path(key).write_bytes(b"x")
+    for key in (own["reply"], shared):
+        for rate in (0.6, 0.8):
+            (fake_voice.audio_dir / f"{key}@{rate}.m4a").write_bytes(b"x")
+    (fake_voice.audio_dir / "nokey.m4a").write_bytes(b"x")  # only a 64-character hex key is a sound file
+
+    await TalkHistory(engine, talks).delete(talk.id)
+
+    assert all(fake_voice.path(k).exists() for k in stays)
+    assert not any(fake_voice.path(k).exists() for k in [*own.values(), *talk_only])
+    assert not list(fake_voice.audio_dir.glob(f"{own['reply']}@*"))
+    assert len(list(fake_voice.audio_dir.glob(f"{shared}@*"))) == 2
+    assert (fake_voice.audio_dir / "nokey.m4a").exists()
+
+
+async def test_sounds_stay_when_a_record_cannot_be_read(engine, talks, fake_voice):
+    talk = said_and_fixed_talk(engine)
+    broken = engine.store.roleplays / "00000000000b"
+    broken.mkdir()
+    (broken / "roleplay.json").write_text("{")  # it may point at any of them
+    fake_voice.path("2" * 64).write_bytes(b"x")
+    out = await TalkHistory(engine, talks).delete(talk.id)
+    assert out == {"recordings": 0, "moved": 0} and not (engine.store.roleplays / talk.id).exists()
+    assert fake_voice.path("2" * 64).exists()
+
+
+async def test_a_failed_saved_write_leaves_the_talk_and_no_archive(engine, talks, monkeypatch):
+    talk = said_and_fixed_talk(engine)
+    recordings(engine, talk.id, "1-1.m4a")
+    await engine.set_saved(talk.id, 3, True)
+    saved_before = engine.store.load_saved()
+
+    def refuse(items):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(engine.store, "save_saved", refuse)
+    with pytest.raises(OSError):
+        await TalkHistory(engine, talks).delete(talk.id)
+    assert engine.store.load(talk.id) == talk and engine.store.rec_count(talk.id) == 1
+    assert not any(r.kept for r in engine.store.all()) and engine.store.load_saved() == saved_before
+    monkeypatch.undo()
+    assert (await TalkHistory(engine, talks).delete(talk.id))["moved"] == 1  # deleted again, only one is made
+    assert sum(r.kept for r in engine.store.all()) == 1
+
+
+async def test_a_talk_still_running_is_not_deleted(engine, talks):
+    from je_server.talk import TalkBusy
+
+    talk = said_and_fixed_talk(engine)
+    h = TalkHistory(engine, talks)
+    talks.turning.add(talk.id)
+    with pytest.raises(TalkBusy):
+        await h.delete(talk.id)
+    talks.turning.clear()
+    talks.running[talk.id] = object()
+    with pytest.raises(TalkBusy):
+        await h.delete(talk.id)
+    talks.running.clear()
+    talks.ending[talk.id] = asyncio.ensure_future(asyncio.sleep(10))
+    with pytest.raises(TalkBusy):
+        await h.delete(talk.id)
+    talks.ending[talk.id].cancel()
+    assert engine.store.load(talk.id) == talk
+    await asyncio.sleep(0)
+    assert (await h.delete(talk.id))["recordings"] == 0  # once the end is over
+
+
+async def test_delete_waits_for_a_change_being_saved(engine, talks):
+    talk = said_and_fixed_talk(engine)
+    h = TalkHistory(engine, talks)
+    async with engine.lock(talk.id):
+        deleting = asyncio.create_task(h.delete(talk.id))
+        await asyncio.sleep(0.01)
+        assert not deleting.done() and engine.store.load(talk.id) == talk
+    await deleting
+    assert not (engine.store.roleplays / talk.id).exists()
+
+
+async def test_a_name_made_after_delete_saves_nothing(engine, talks, fake_claude, monkeypatch):
+    talk = keep(engine, "00000000000a", "2026-12-20T10:00:00")
+    monkeypatch.setattr(TalkHistory, "NAME_WAIT", 0.05)
+    fake_claude.name_gate = asyncio.Event()
+    h = TalkHistory(engine, talks)
+    await h.rows()
+    pending = list(h.naming.values())
+    await h.delete(talk.id)
+    fake_claude.name_gate.set()
+    assert await asyncio.gather(*pending) == [None]
+    assert not (engine.store.roleplays / talk.id).exists()
+    with pytest.raises(NotFound):
+        await h.rename(talk.id, "이름")
+    assert not (engine.store.roleplays / talk.id).exists()
+
+
+def test_delete_route(settings, auth, engine, talks, fake_voice, fake_whisper):
+    from fastapi.testclient import TestClient
+
+    from je_server.app import Services, create_app
+
+    talk = said_and_fixed_talk(engine)
+    roleplay = keep(engine, "00000000000d", "2026-12-20T10:00:00", kind="roleplay")
+    recordings(engine, talk.id, "1-1.m4a")
+    app = create_app(settings, Services(engine=engine, voice=fake_voice, whisper=fake_whisper, talks=talks))
+    with TestClient(app, headers=auth) as c:
+        assert c.delete(f"/talks/{talk.id}", headers={"Authorization": "Bearer wrong"}).status_code == 401
+        assert c.delete(f"/talks/{roleplay.id}").status_code == 404
+        assert c.delete("/talks/ffffffffffff").status_code == 404
+        assert c.delete("/talks/xyz").status_code == 422
+        talks.turning.add(talk.id)
+        r = c.delete(f"/talks/{talk.id}")
+        assert r.status_code == 409 and r.json()["code"] == "busy"
+        talks.turning.clear()
+        assert engine.store.load(talk.id) == talk and engine.store.load(roleplay.id) == roleplay
+        r = c.delete(f"/talks/{talk.id}")
+        assert r.status_code == 200 and r.json() == {"recordings": 1, "moved": 0}
+        assert c.delete(f"/talks/{talk.id}").status_code == 404
+
+
+async def test_warm_makes_the_fixed_sounds(engine, fake_voice):
+    await engine.warm()
+    made = {fake_voice.key(voice, lang, text) for text, voice, lang, _ in fake_voice.calls}
+    assert made == engine.fixed_keys() and len(fake_voice.checked) == len(fake_voice.calls)
+    assert all(fake_voice.path(k).exists() for k in made)
+    assert engine.fixed_sounds()[0][1:] == ("ryan", "korean") and engine.fixed_sounds()[-1][1:] == ("sohee", "korean")
+
+
+def test_remove_checks_the_id_and_passes_over_what_is_missing(engine):
+    for bad in ("../roleplays", "", "0123456789aB"):
+        with pytest.raises(KeyError):
+            engine.store.remove(bad)
+    engine.store.remove("0123456789ab")  # nothing there
+    assert engine.store.roleplays.is_dir() and engine.store.tmp_dir.is_dir()

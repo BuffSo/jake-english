@@ -173,3 +173,73 @@ class TalkHistory:
             log.info("talk name failed %s", rp_id)
         except KeyError:  # deleted meanwhile
             pass
+
+    async def delete(self, rp_id: str) -> dict:
+        """Deletes a free talk for good (spec 6, ADR-0017) and returns how many recordings went and how many saved
+        sentences were moved to its kept record. NotFound: no such free talk, or the sentences kept from a deleted one.
+        TalkBusy: a turn is running or the talk is being ended. Done under the talk's lock, so a rename or a name of
+        Ryan's coming later cannot save it again (they load it first and find it gone), and with nothing awaited
+        between the check and the last file: a turn cannot start in between."""
+        from .engine import NotFound  # imported here, like `_keep` in `_name_task`
+        from .talk import TalkBusy
+
+        engine, store, talks = self.engine, self.engine.store, self.talks
+        rp = engine.load(rp_id)  # before the lock, so an unknown id makes none
+        if rp.kind != "talk" or rp.kept:
+            raise NotFound(rp_id)
+        async with engine.lock(rp_id), engine.saved_lock:
+            rp = engine.load(rp_id)  # deleted meanwhile: NotFound
+            if rp_id in talks.turning or rp_id in talks.running or talks._ending(rp_id) is not None:
+                raise TalkBusy(rp_id)
+            moved = self._keep_saved(rp)  # first: a failure here leaves the talk as it was (spec 6 「차례」 1)
+            recordings, keys = store.rec_count(rp_id), self._sounds(rp)
+            store.remove(rp_id)
+            sounds = self._remove_unused(keys)
+        log.info("talk deleted %s recordings=%d moved=%d sounds=%d", rp_id, recordings, moved, sounds)
+        return {"recordings": recordings, "moved": moved}
+
+    def _keep_saved(self, rp: Roleplay) -> int:
+        """Moves the talk's saved sentences to a kept record of their own (spec 7); how many. When the saved-sentence
+        file cannot be written, the kept record goes again and the error is raised: the entries still point at the
+        talk, so deleting it again makes only one."""
+        store = self.engine.store
+        items = store.load_saved()
+        picked = saved_on(rp, items)
+        if not picked:
+            return 0
+        kept, moved = archive_of(rp, picked, store.new_id())
+        store.save(kept)
+        new = {id(s): m for (s, _), m in zip(picked, moved)}
+        try:
+            store.save_saved([new.get(id(s), s) for s in items])
+        except BaseException:
+            store.remove(kept.id)
+            raise
+        return len(moved)
+
+    def _sounds(self, rp: Roleplay) -> set[str]:
+        """`sound_keys`, and the Sohee chance's openers and full sentence: their sounds are not kept on the record, so
+        their keys are made as `Talks.hint_sound` makes them (Ryan's English)."""
+        voice = self.engine.voice
+        texts = [t for line in rp.lines if line.hint for t in (*line.hint.starters, line.hint.full)]
+        return sound_keys(rp) | {voice.key("ryan", "english", t) for t in texts}
+
+    def _remove_unused(self, keys: set[str]) -> int:
+        """Deletes the sounds, and their slow copies, that no record left and no fixed sound uses (spec 8); how many.
+        None goes when a record cannot be read: what it points at is not known."""
+        records = self.engine.store.all_or_none()
+        if records is None:
+            log.warning("talk sounds kept: a record cannot be read")
+            return 0
+        used = self.engine.fixed_keys().union(*(self._sounds(r) for r in records))
+        voice, removed = self.engine.voice, 0
+        for key in sorted(keys - used):
+            if not KEY.fullmatch(key):  # only a sound key is made into a file name
+                continue
+            main = voice.path(key)
+            files = [main, *main.parent.glob(f"{key}@*.m4a")]
+            if any(f.is_file() for f in files):
+                removed += 1
+            for f in files:
+                f.unlink(missing_ok=True)
+        return removed

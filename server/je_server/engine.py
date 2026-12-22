@@ -102,14 +102,23 @@ class Engine:
                 return None
         return self._ryan_said(TIPS[nxt % len(TIPS)])
 
+    @staticmethod
+    def fixed_sounds() -> list[tuple[str, str, str]]:
+        """The sounds no record points at, as (text, voice, lang): `warm` makes them, and deleting a talk keeps them
+        (spec talk-history 8)."""
+        return [*((text, "ryan", "korean") for text in [*PHRASES.values(), *TIPS]),
+                # a free talk's first questions and its fixed lines
+                *((text, "ryan", "english") for text in (*TALK_OPENERS, *TALK_PHRASES.values())),
+                # Sohee chance's full sentence comes at once (no Claude call), so her line with it is made ahead too
+                (SOHEE_PHRASES["hint_full"], "sohee", "korean")]
+
+    def fixed_keys(self) -> set[str]:
+        return {self.voice.key(voice, lang, text) for text, voice, lang in self.fixed_sounds()}
+
     async def warm(self) -> None:
         # made once and played many times, so heard back (check); the tips too, said once a day
-        for text in [*PHRASES.values(), *TIPS]:
-            await self.voice.say(text, "ryan", "korean", urgent=False, check=True)
-        for text in (*TALK_OPENERS, *TALK_PHRASES.values()):  # a free talk's first questions and its fixed lines
-            await self.voice.say(text, "ryan", "english", urgent=False, check=True)
-        # Sohee chance's full sentence comes at once (no Claude call), so her line with it is made ahead too
-        await self.voice.say(SOHEE_PHRASES["hint_full"], "sohee", "korean", urgent=False, check=True)
+        for text, voice, lang in self.fixed_sounds():
+            await self.voice.say(text, voice, lang, urgent=False, check=True)
 
     # --- helpers ------------------------------------------------------------------------------
 

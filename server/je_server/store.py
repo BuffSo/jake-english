@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import secrets
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -139,14 +140,44 @@ class Store:
 
     def all(self) -> list[Roleplay]:
         """Every roleplay on the Mac, for 「다시 연습」 (ADR-0011). A file that cannot be read is skipped."""
-        found = []
+        return self._read_all()[0]
+
+    def all_or_none(self) -> list[Roleplay] | None:
+        """Every roleplay, or None when one cannot be read: what it points at is not known, so a sound it may use must
+        not be taken for unused (spec talk-history 8)."""
+        found, ok = self._read_all()
+        return found if ok else None
+
+    def _read_all(self) -> tuple[list[Roleplay], bool]:
+        found, ok = [], True
         for d in self.roleplays.iterdir():
             if ID.match(d.name) and (d / "roleplay.json").exists():
                 try:
                     found.append(Roleplay.model_validate_json((d / "roleplay.json").read_text(encoding="utf-8")))
                 except ValueError:
                     log.warning("unreadable roleplay %s", d.name)
-        return found
+                    ok = False
+        return found, ok
+
+    def remove(self, rp_id: str) -> None:
+        """Deletes a record for good (ADR-0017): its folder (the record, the recordings and their play copies), the
+        stress values of its recordings (`stress.out_path`, they hold the words heard) and its temporary files. What is
+        not there is passed over. The record goes last, so one stopped half-way can be deleted again."""
+        d = self._dir(rp_id)  # the ID is checked before any path is made of it
+        stress = self.root / "stress" / rp_id
+        if stress.is_dir():
+            shutil.rmtree(stress)
+        for p in self.tmp_dir.glob(f"{rp_id}-*"):
+            p.unlink(missing_ok=True)
+        if d.is_dir():
+            for p in d.iterdir():
+                if p.name == "roleplay.json":
+                    continue
+                if p.is_dir() and not p.is_symlink():
+                    shutil.rmtree(p)
+                else:
+                    p.unlink()
+            shutil.rmtree(d)
 
     def recent_situations(self, n: int = 10, topic: str = topics.OTHER) -> list[str]:
         """The topic's latest situations, for Jake to avoid. A roleplay from before topics counts as 「그 밖의 상황」."""
