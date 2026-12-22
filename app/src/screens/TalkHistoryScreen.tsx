@@ -12,7 +12,15 @@ import type { SoundQueue } from "../audio/player";
 import { createGate } from "../flow/gate";
 import type { Action } from "../flow/state";
 import type { TalkBubble } from "../flow/talk";
-import { deleteNotice, historyBubbles, historyFixes, nameToSave, rowTitle, rowWhen } from "../flow/talkHistory";
+import {
+  deleteNotice,
+  historyBubbles,
+  historyFixes,
+  nameToSave,
+  rowTitle,
+  rowWhen,
+  savedOnTalk,
+} from "../flow/talkHistory";
 import { BackButton, useBackKey } from "../ui/BackButton";
 import { Button } from "../ui/Button";
 import { Chunked } from "../ui/Chunked";
@@ -115,7 +123,8 @@ export function TalkHistoryScreen({ row, sounds, dispatch }: Props) {
   const deleteGate = useRef(createGate()).current;
   function askDelete() {
     if (deleteGate.busy) return;
-    Alert.alert("이 대화를 지울까요?", deleteNotice(row), [
+    const notice = deleteNotice({ recordings: row.recordings, saved: savedOnTalk(row, saved.items()) });
+    Alert.alert("이 대화를 지울까요?", notice, [
       { text: "취소", style: "cancel" },
       {
         text: "지우기",

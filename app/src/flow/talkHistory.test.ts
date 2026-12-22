@@ -1,6 +1,6 @@
-import type { Roleplay, ScriptLine, TalkRow } from "../api/types";
+import type { Roleplay, SavedItem, ScriptLine, TalkRow } from "../api/types";
 import talk from "../../../contract/talk.json";
-import { deleteNotice, historyBubbles, historyFixes, nameToSave, rowTitle, rowWhen } from "./talkHistory";
+import { deleteNotice, historyBubbles, historyFixes, nameToSave, rowTitle, rowWhen, savedOnTalk } from "./talkHistory";
 
 const rp = talk as unknown as Roleplay;
 const line = (idx: number, over: Partial<ScriptLine>): ScriptLine => ({
@@ -80,6 +80,17 @@ test("names to save", () => {
   expect(nameToSave("가".repeat(30))).toBe("가".repeat(30));
   expect(nameToSave("가".repeat(31))).toBeNull();
   expect(nameToSave("🙂".repeat(30))).toBe("🙂".repeat(30)); // counted as the Mac counts, by character
+});
+
+test("the saved count of the delete notice is what the phone has now", () => {
+  const item = (rp_id: string, idx: number): SavedItem => ({
+    key: `${rp_id}:${idx}`, rp_id, idx, speaker: "user", text: "Hi.", title_ko: "자유 대화", at: "2026-12-22T10:00:00",
+  });
+  const row = { id: "00000000000a", saved: 0 };
+  // a ☆ made on the opened talk counts, though the list said 0; another record's does not
+  expect(savedOnTalk(row, [item("00000000000a", 3), item("00000000000b", 1)])).toBe(1);
+  expect(savedOnTalk({ ...row, saved: 2 }, [])).toBe(0); // both taken out since the list came
+  expect(savedOnTalk({ ...row, saved: 2 }, null)).toBe(2); // no saved list on the phone yet: the list's value
 });
 
 test("delete notice", () => {

@@ -1,6 +1,6 @@
 // Past free talks (spec docs/superpowers/specs/2026-12-22-talk-history-design.md): a list row's text, the delete
 // question, and a kept record turned back into the talk screen's bubbles.
-import type { Roleplay, ScriptLine, TalkRow, TryRef } from "../api/types";
+import type { Roleplay, SavedItem, ScriptLine, TalkRow, TryRef } from "../api/types";
 import { dayKo } from "./review";
 import type { TalkBubble } from "./talk";
 
@@ -52,6 +52,13 @@ export function nameToSave(text: string): string | null {
   const name = text.trim();
   const size = [...name].length;
   return size >= 1 && size <= NAME_MAX ? name : null;
+}
+
+// How many saved sentences point at the talk now, for 「모아 둔 문장 M개는 남아요」: the phone's saved list as it is when
+// the question opens, so a ☆ made on the opened talk counts too (the list's `saved` came before it). The phone's list
+// leaves out entries whose sentence is gone, as the Mac's count does. No list on the phone yet: the list's value.
+export function savedOnTalk(row: Pick<TalkRow, "id" | "saved">, items: SavedItem[] | null): number {
+  return items ? items.filter((i) => i.rp_id === row.id).length : row.saved;
 }
 
 // the words of 「이 대화를 지울까요?」 (spec 6)
