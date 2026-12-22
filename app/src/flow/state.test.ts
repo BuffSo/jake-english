@@ -1118,7 +1118,9 @@ describe("talk practice (spec talk-history 9)", () => {
   const reply = talk.lines[0] as ScriptLine;
   const fix = talk.lines[7] as ScriptLine;
   const opened = reduce({ ...initial, screen: "talks" }, { type: "openTalkRun", row });
-  const practise = { type: "practiseTalk" as const, roleplay: talk, order: [0, 7] };
+  // the row as the screen shows it: renamed and counted since the list was read
+  const shownRow = { ...row, title: "새 이름", recordings: 3, saved: 1 };
+  const practise = { type: "practiseTalk" as const, roleplay: talk, order: [0, 7], row: shownRow };
   const started = reduce(opened, practise);
 
   test("practiseTalk is taken on an opened talk only, with lines", () => {
@@ -1130,7 +1132,7 @@ describe("talk practice (spec talk-history 9)", () => {
   });
 
   test("a talk practice follows Ryan in shadow and says my lines", () => {
-    expect(started).toMatchObject({ screen: "roleplay", mode: "shadow", idx: 0, phase: "loading", talk: row, practiceNo: opened.practiceNo + 1 });
+    expect(started).toMatchObject({ screen: "roleplay", mode: "shadow", idx: 0, phase: "loading", talk: shownRow, practiceNo: opened.practiceNo + 1 });
     expect(started.roleplay).toBe(talk);
     expect(started.practice).toEqual({ kind: "shadow", order: [0, 7], at: 0, from: "talk" });
     const loaded = reduce(started, { type: "lineLoaded", line: reply });
@@ -1142,7 +1144,7 @@ describe("talk practice (spec talk-history 9)", () => {
   });
 
   test("leaves a talk practice back to the talk it came from", () => {
-    const back = { ...initial, screen: "talkView", talk: row };
+    const back = { ...initial, screen: "talkView", talk: shownRow };
     expect(reduce(started, { type: "back" })).toEqual(back);
     expect(reduce(started, { type: "endPractice" })).toEqual(back);
     let s = reduce(reduce(opened, { ...practise, order: [7] }), { type: "lineLoaded", line: fix });
@@ -1154,6 +1156,6 @@ describe("talk practice (spec talk-history 9)", () => {
   test("a missing line in a talk practice is skipped", () => {
     const next = reduce(started, { type: "lineMissing" });
     expect(next).toMatchObject({ screen: "roleplay", idx: 7, mode: "practice" });
-    expect(reduce(next, { type: "lineMissing" })).toEqual({ ...initial, screen: "talkView", talk: row });
+    expect(reduce(next, { type: "lineMissing" })).toEqual({ ...initial, screen: "talkView", talk: shownRow });
   });
 });

@@ -71,8 +71,8 @@ export function TalkHistoryScreen({ row, sounds, dispatch }: Props) {
       () => {},
     );
     try {
-      const got = await api.getRoleplay(row.id);
-      if (mounted.current) setRp(got);
+      const record = await api.getRoleplay(row.id);
+      if (mounted.current) setRp(record);
     } catch (e) {
       if (mounted.current) setLoadError(messageOf(e));
     }
@@ -89,7 +89,7 @@ export function TalkHistoryScreen({ row, sounds, dispatch }: Props) {
   function practise(lines: number[]) {
     if (!rp) return;
     sounds.clear();
-    dispatch({ type: "practiseTalk", roleplay: withName(rp, name), order: lines });
+    dispatch({ type: "practiseTalk", roleplay: withName(rp, name), order: lines, row: { ...shown, title: name } });
   }
   const practiseFrom = (idx: number) => practise(orderFrom(order, idx));
   // nothing is live here, so a 🔊 may play whenever the screen is open; Sohee by herself only with nothing playing
@@ -187,6 +187,8 @@ export function TalkHistoryScreen({ row, sounds, dispatch }: Props) {
   // cost), played, and kept in the record so the next tap plays at once
   const [soundErrors, setSoundErrors] = useState<Record<number, string | null>>({});
   const soundGates = useRef(createGates<number>()).current;
+  // the lines being asked for, to dim their 「듣기」 (the gate does not redraw)
+  const [fetching, setFetching] = useState<ReadonlySet<number>>(new Set());
   function listenFix(line: ScriptLine) {
     const tag = fixTag(line.idx);
     const play = (audio: string) => playFromBubble([api.audioSource(audio)], tag);
@@ -195,6 +197,7 @@ export function TalkHistoryScreen({ row, sounds, dispatch }: Props) {
     const id = rp.id;
     void soundGates.run(line.idx, async () => {
       setSoundErrors((e) => ({ ...e, [line.idx]: null }));
+      setFetching((f) => new Set(f).add(line.idx));
       try {
         const { audio } = await api.getLine(id, line.idx);
         if (!mounted.current) return;
@@ -204,6 +207,8 @@ export function TalkHistoryScreen({ row, sounds, dispatch }: Props) {
         play(audio);
       } catch (e) {
         if (mounted.current) setSoundErrors((errors) => ({ ...errors, [line.idx]: messageOf(e) }));
+      } finally {
+        if (mounted.current) setFetching((f) => new Set([...f].filter((idx) => idx !== line.idx)));
       }
     });
   }
@@ -223,7 +228,7 @@ export function TalkHistoryScreen({ row, sounds, dispatch }: Props) {
             label="듣기"
             playing={playingTag === tag}
             onPress={() => listenFix(line)}
-            dim={!listenOk}
+            dim={!listenOk || fetching.has(line.idx)}
             textStyle={bubbleStyles.link}
           />
           <StarButton

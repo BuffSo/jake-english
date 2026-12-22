@@ -128,7 +128,7 @@ export type Action =
   | { type: "openTalks" }
   | { type: "openTalkRun"; row: TalkRow }
   | { type: "talkDeleted" }
-  | { type: "practiseTalk"; roleplay: Roleplay; order: number[] }
+  | { type: "practiseTalk"; roleplay: Roleplay; order: number[]; row: TalkRow }
   | { type: "openPastRun"; group: string; title: string }
   | { type: "pastLoaded"; roleplay: Roleplay }
   | { type: "startSaved"; runs: Roleplay[]; order: number[] }
@@ -541,7 +541,8 @@ export function reduce(s: State, a: Action): State {
         ...initial,
         screen: "roleplay",
         roleplay: a.roleplay,
-        talk: s.talk,
+        // the row as the screen showed it, so coming back does not show the list's older name and counts
+        talk: a.row,
         mode: kind === "shadow" ? "shadow" : "practice",
         practice: { kind, order: a.order, at: 0, from: "talk" },
         practiceNo: s.practiceNo + 1,
