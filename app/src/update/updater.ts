@@ -1,7 +1,8 @@
 // The app update flow (spec app-auto-update 「흐름」): ask the Mac for the newest version, download it on wifi (ask
 // first on mobile data), check its size and md5, and open Android's installer when 「설치」 is tapped. The device
 // parts come in as `UpdateDeps` (device.ts on the phone, plain objects in the tests). Checks and taps run one after
-// another, never side by side; nothing here throws to the screen: a failure leaves the band quiet or on 「다시 시도」.
+// another, never side by side (「설치」 only opens Android's installer and is not queued); nothing here throws to the
+// screen: a failure leaves the band quiet or on 「다시 시도」.
 import {
   type Latest,
   type Memo,
@@ -47,6 +48,7 @@ export function createUpdater(deps: UpdateDeps): Updater {
   let lastCheckAt: number | null = null;
   let tail: Promise<void> = Promise.resolve();
   let checking: Promise<void> | null = null;
+  let fetching: Promise<void> | null = null;
   const subscribers = new Set<() => void>();
 
   function set(next: Phase) {
@@ -157,8 +159,11 @@ export function createUpdater(deps: UpdateDeps): Updater {
     },
     // 「받기」 and 「다시 시도」: by hand, so a version held for a bad file is fetched too. The newest is asked again
     // first: the shown version's apk is gone from the Mac once a newer one is published.
-    download: () =>
-      queue(async () => {
+    // A second tap before the band redraws (REVIEW.md 「앱 화면」) gets the same promise: a failed first try must not
+    // run a second download right after it.
+    download() {
+      if (fetching) return fetching;
+      fetching = queue(async () => {
         if (phase.kind !== "ask" && phase.kind !== "failed") return;
         const fresh = await deps.latest().catch(() => null);
         if (fresh && fresh.versionCode !== phase.latest.versionCode) {
@@ -171,12 +176,20 @@ export function createUpdater(deps: UpdateDeps): Updater {
           await removeStale(installed, fresh.versionCode);
         }
         await fetchFile(fresh ?? phase.latest);
-      }),
+      }).finally(() => {
+        fetching = null;
+      });
+      return fetching;
+    },
+    // not queued, so the installer opens at once; a check may run meanwhile, so 「한 번 더」 is set only on the band
+    // that was tapped
     async install() {
       if (phase.kind !== "ready") return;
       const { latest } = phase;
       await deps.openInstaller(apkName(latest.versionCode)).catch(() => {});
-      set({ kind: "ready", latest, tapped: true });
+      if (phase.kind === "ready" && phase.latest.versionCode === latest.versionCode) {
+        set({ kind: "ready", latest, tapped: true });
+      }
     },
     // 「✕」: that version stays hidden for a day
     later: () =>

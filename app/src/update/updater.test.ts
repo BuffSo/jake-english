@@ -335,3 +335,32 @@ test("a memo that cannot be written does not leave the band on 받는 중", asyn
   await u.check();
   expect(u.phase()).toEqual({ kind: "failed", latest: NEW });
 });
+
+test("받기 tapped twice while the first waits runs one download, even when it fails", async () => {
+  const f = fake({ wifi: false });
+  const u = createUpdater(f);
+  await u.check();
+  f.failDownload = true;
+  await Promise.all([u.download(), u.download()]);
+  expect(f.downloads).toEqual([partName(VC)]);
+  expect(u.phase()).toEqual({ kind: "failed", latest: NEW });
+});
+
+test("설치 does not put back an older ready band a check replaced meanwhile", async () => {
+  let close!: () => void;
+  const f = fake();
+  const u = createUpdater(f);
+  await u.check();
+  f.openInstaller = (name) => {
+    f.opened.push(name);
+    return new Promise<void>((r) => (close = r)); // the installer stays open
+  };
+  const installing = u.install();
+  const NEWER = { ...NEW, versionCode: VC + 1 };
+  f.latestValue = NEWER;
+  await u.check(); // a newer version went up while the installer was open
+  expect(u.phase()).toEqual({ kind: "ready", latest: NEWER, tapped: false });
+  close();
+  await installing;
+  expect(u.phase()).toEqual({ kind: "ready", latest: NEWER, tapped: false });
+});
