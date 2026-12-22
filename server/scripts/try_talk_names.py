@@ -1,5 +1,5 @@
 """See how the real quick model names free talks (spec talk-history 3). Real Claude API, costs money: ten calls on the
-quick model, under 0.2 cents together.
+quick model, under 0.2 cents together. A failed call is not sent again.
 
 The ten talks are made up (public repository). Each is a free-talk record that goes through `name_input` and
 `Claude.name_talk` as on the server. A name over 15 characters (what the prompt asks for) or no name is marked.
@@ -145,10 +145,22 @@ TALKS: list[tuple[str, list[dict]]] = [
 ]
 
 
+class OneRequest(Claude):
+    """`name_talk` is a live call, which on the server is sent once more after a failure (`LIVE_OPTIONS`). Here each
+    talk is at most one request, so a run is at most ten."""
+
+    def _client(self, live: bool):
+        return self.client
+
+
+def make_claude(api_key: str, quick: dict, **client_options) -> Claude:
+    client = anthropic.AsyncAnthropic(api_key=api_key, max_retries=0, timeout=30, **client_options)
+    return OneRequest(client, quick=quick)
+
+
 async def main() -> None:
     s = load_settings()
-    client = anthropic.AsyncAnthropic(api_key=s.anthropic_api_key, max_retries=0, timeout=30)
-    claude = Claude(client, quick=QUICKS[s.claude_quick])
+    claude = make_claude(s.anthropic_api_key, QUICKS[s.claude_quick])
     print(f"model: {claude.quick['model']}")
     marked = 0
     for number, (about, lines) in enumerate(TALKS, 1):
