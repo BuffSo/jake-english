@@ -5,7 +5,7 @@ import { api } from "../api";
 import type { Home, Said } from "../api/types";
 import type { SoundQueue } from "../audio/player";
 import { createHomeLoad, leaveHome } from "../flow/homeActions";
-import { homeLines, homeSounds } from "../flow/homeLines";
+import { homeLines } from "../flow/homeLines";
 import { Button } from "../ui/Button";
 import { ChoiceCard } from "../ui/ChoiceCard";
 import { keepWords } from "../ui/keepWords";
@@ -40,14 +40,14 @@ export function HomeScreen({ sounds, home, setHome, onRoleplay, onTalk, onReview
     [sounds],
   );
 
-  // one `/home?tip=1` at a time: a double tap on 「다시 시도」 must not use up the day's tip (`createHomeLoad`)
+  // one `/home` at a time: a double tap on 「다시 시도」 must not ask twice (`createHomeLoad`)
   const ask = useMemo(
     () =>
       createHomeLoad(
         () => api.getHome(),
         (h) => {
           setHome(h);
-          say(homeSounds(h, false));
+          say(homeLines(h, false));
         },
         (e) => setError(messageOf(e)),
       ),
@@ -59,7 +59,7 @@ export function HomeScreen({ sounds, home, setHome, onRoleplay, onTalk, onReview
   }, [ask]);
 
   useEffect(() => {
-    if (opened) say(homeSounds(opened, true));
+    if (opened) say(homeLines(opened, true));
     else load();
   }, [opened, say, load]);
 

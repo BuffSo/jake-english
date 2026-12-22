@@ -98,9 +98,6 @@ export type Home = {
     ask_pick?: Said;
     ask_describe?: Said;
   };
-  // Ryan's shadowing tip: only on the Mac's day's first `/home?tip=1`, absent otherwise and on an older server
-  // (spec ryan-shadowing-tip 4)
-  tip?: Said;
   // jake: Jake's front picture, shown while his suggestion waits for the learner's pick (absent on an older server)
   // sohee: her face and whisper face; absent on a server from before the Sohee chance
   images: { front: string; listening: string; jake?: string; thinking: Thinking; sohee?: { face: string; whisper: string } };
